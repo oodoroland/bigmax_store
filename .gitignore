@@ -1,0 +1,26 @@
+# Repo-wide ignores. client/ and server/ keep their own .gitignore for tool-specific output.
+
+# Dependencies and build output
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Environment files: only templates and the local-only test config are tracked.
+.env
+.env.*
+!.env.example
+!server/.env.test
+
+# Windows download markers (WSL) and OS/editor noise
+*:Zone.Identifier
+.DS_Store
+.vscode/
+.idea/
+*.log
+
+# Local only: project docs, agent instructions and original artwork are not published.
+/doc/
+/design/
+/CLAUDE.md

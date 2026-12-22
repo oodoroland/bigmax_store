@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/*
+ * BigMax design tokens: the single source for color and type (doc/design guide.md).
+ * Tailwind's default palette and font-size scale are removed, so only these values exist
+ * (e.g. `bg-navy`, `text-ink-muted`, `text-h1`). Spacing, radius and breakpoints use Tailwind's
+ * defaults: 4px spacing steps, `rounded-lg` (8px) for controls, `rounded-xl` (12px) for cards.
+ *
+ * Contrast (WCAG AA, checked): ink on canvas 16:1; ink-muted on canvas 4.7:1; navy text on orange
+ * 5.9:1 (primary buttons); orange-text on canvas 5.1:1; line-strong on white 3.2:1 (input edges).
+ * `orange` is too light for text on light backgrounds (2.7:1): use `orange-text` for links.
+ * `warning` is darkened from the guide's #B86A08 (4.1:1) to pass as text.
+ */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-navy: #0b1d33;
+  --color-navy-elevated: #142b46;
+  --color-orange: #ff6900;
+  --color-orange-hover: #e65f00;
+  --color-orange-text: #b34a00;
+  --color-canvas: #f7f9fc;
+  --color-surface: #ffffff;
+  --color-ink: #111c30;
+  --color-ink-muted: #627187;
+  --color-line: #dfe5ee;
+  --color-line-strong: #8590a3;
+  --color-success: #178447;
+  --color-warning: #975a06;
+  --color-danger: #c93c3c;
+  --color-info: #1671c2;
+
+  --font-sans: var(--font-inter), Arial, sans-serif;
+
+  /* Headings scale smoothly from mobile (390px) to desktop (1280px) sizes in the guide. */
+  --text-*: initial;
+  --text-display: clamp(2rem, 1.78rem + 0.9vw, 2.5rem);
+  --text-display--line-height: 1.2;
+  --text-display--font-weight: 700;
+  --text-h1: clamp(1.75rem, 1.64rem + 0.45vw, 2rem);
+  --text-h1--line-height: 1.25;
+  --text-h1--font-weight: 700;
+  --text-h2: clamp(1.375rem, 1.32rem + 0.225vw, 1.5rem);
+  --text-h2--line-height: 1.333;
+  --text-h2--font-weight: 700;
+  --text-h3: 1.125rem;
+  --text-h3--line-height: 1.625rem;
+  --text-h3--font-weight: 600;
+  --text-price: 1.25rem;
+  --text-price--line-height: 1.75rem;
+  --text-price--font-weight: 700;
+  /* Storefront body and all inputs (16px stops iOS zooming into a focused field). */
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  /* Admin body. */
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.375rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 500;
+  --text-control: 0.875rem;
+  --text-control--line-height: 1.25rem;
+  --text-control--font-weight: 600;
+  --text-small: 0.75rem;
+  --text-small--line-height: 1.125rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    /* Avoid horizontal scroll from any stray wide element on phones (PRD NFR-01). */
+    overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

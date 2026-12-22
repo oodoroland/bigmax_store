@@ -1,0 +1,133 @@
+// Conventions (Kriwheel Commerce Core §3):
+// - UUID primary keys (PostgreSQL 18 native uuidv7() for index locality)
+// - timestamptz in UTC, snake_case table/column names
+// - money as bigint minor units + explicit ISO currency code
+// - CHECK constraints, partial indexes and guarded updates are written in
+//   migration SQL (prisma migrate dev --create-only), see doc/adrs/014-express-prisma.md.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Business {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name          String
+  timezone      String
+  policyVersion Int      @default(1) @map("policy_version")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staffRoles StaffRoleAssignment[]
+  sessions   Session[]
+
+  @@map("businesses")
+}
+
+// ───────────────────────── Identity (increment 1.1) ─────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+
+  @@map("user_status")
+}
+
+enum StaffRole {
+  OWNER
+  SALES
+  INVENTORY
+  FINANCE
+  FULFILLMENT
+  CATALOG
+
+  @@map("staff_role")
+}
+
+model User {
+  id                 String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Trimmed + lowercased; uniqueness enforced on this column.
+  email              String     @unique(map: "users_email_uq")
+  name               String
+  passwordHash       String     @map("password_hash")
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  failedLoginCount   Int        @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?  @map("locked_until") @db.Timestamptz(6)
+  passwordChangedAt  DateTime   @default(now()) @map("password_changed_at") @db.Timestamptz(6)
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  version            Int        @default(1)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  roles    StaffRoleAssignment[]
+  sessions Session[]
+
+  @@map("users")
+}
+
+/// A user's roles within a business. Permissions are derived in code (deny by default).
+model StaffRoleAssignment {
+  businessId String    @map("business_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  role       StaffRole
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([businessId, userId, role], map: "staff_roles_pkey")
+  @@index([userId], map: "staff_roles_user_idx")
+  @@map("staff_roles")
+}
+
+/// Server-side revocable session. Only the SHA-256 of the bearer token is stored.
+model Session {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tokenHash         Bytes     @unique(map: "sessions_token_hash_uq") @map("token_hash")
+  userId            String    @map("user_id") @db.Uuid
+  businessId        String    @map("business_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  absoluteExpiresAt DateTime  @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedReason     String?   @map("revoked_reason")
+  ipAddress         String?   @map("ip_address") @db.Inet
+  userAgent         String?   @map("user_agent")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt], map: "sessions_user_created_idx")
+  @@map("sessions")
+}
+
+/// Append-only audit trail (§10). UPDATE/DELETE are blocked by trigger.
+model AuditEvent {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  businessId String?  @map("business_id") @db.Uuid
+  actorType  String   @map("actor_type")
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  outcome    String
+  reason     String?
+  metadata   Json?
+  requestId  String?  @map("request_id")
+  ipAddress  String?  @map("ip_address") @db.Inet
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([businessId, createdAt], map: "audit_events_business_created_idx")
+  @@index([targetType, targetId], map: "audit_events_target_idx")
+  @@index([actorId, createdAt], map: "audit_events_actor_created_idx")
+  @@map("audit_events")
+}
