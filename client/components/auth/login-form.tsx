@@ -9,7 +9,7 @@ import { PasswordField } from "@/components/ui/password-field";
 import { TextField } from "@/components/ui/text-field";
 import { TextLink } from "@/components/ui/text-link";
 import { toDisplayError, type DisplayError } from "@/lib/api/error-message";
-import { signIn } from "@/lib/api/staff-auth";
+import { useSignIn } from "@/lib/auth/staff-auth-mutations";
 
 type FieldErrors = Partial<Record<"email" | "password", string>>;
 
@@ -27,26 +27,29 @@ function validate(email: string, password: string): FieldErrors {
 
 export function LoginForm() {
   const router = useRouter();
+  const signIn = useSignIn();
+  const { reset: resetSignIn } = signIn;
   const formRef = useRef<HTMLFormElement>(null);
-  const [pending, setPending] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<DisplayError | null>(null);
+  // Stay busy after success too, through navigation, so the form cannot be submitted twice.
+  const pending = signIn.isPending || signIn.isSuccess;
 
   // Next.js keeps this page mounted but hidden after navigating away (React Activity). Clear
   // transient state on hide so returning shows a fresh form, not a stuck spinner or old error.
   useLayoutEffect(() => {
     return () => {
-      setPending(false);
+      resetSignIn();
       setFieldErrors({});
       setFormError(null);
     };
-  }, []);
+  }, [resetSignIn]);
 
   function focusField(name: keyof FieldErrors) {
     formRef.current?.querySelector<HTMLInputElement>(`[name="${name}"]`)?.focus();
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
 
@@ -62,23 +65,25 @@ export function LoginForm() {
       return;
     }
 
-    setPending(true);
-    try {
-      const session = await signIn(email, password);
-      // Next.js keeps visited routes mounted (hidden), so clear credentials from the DOM now.
-      formRef.current?.reset();
-      // Keep the button busy through navigation so it cannot be submitted twice.
-      router.replace(session.user.mustChangePassword ? "/admin/change-password" : "/admin");
-    } catch (error) {
-      const display = toDisplayError(error);
-      setFormError(display);
-      setFieldErrors({ email: display.fields.email, password: display.fields.password });
-      // Never leave a rejected password in the field; keep the email to save retyping.
-      const passwordInput = formRef.current?.querySelector<HTMLInputElement>('[name="password"]');
-      if (passwordInput) passwordInput.value = "";
-      focusField(display.fields.email ? "email" : "password");
-      setPending(false);
-    }
+    signIn.mutate(
+      { email, password },
+      {
+        onSuccess: (session) => {
+          // Next.js keeps visited routes mounted (hidden), so clear credentials from the DOM now.
+          formRef.current?.reset();
+          router.replace(session.user.mustChangePassword ? "/admin/change-password" : "/admin");
+        },
+        onError: (error) => {
+          const display = toDisplayError(error);
+          setFormError(display);
+          setFieldErrors({ email: display.fields.email, password: display.fields.password });
+          // Never leave a rejected password in the field; keep the email to save retyping.
+          const passwordInput = formRef.current?.querySelector<HTMLInputElement>('[name="password"]');
+          if (passwordInput) passwordInput.value = "";
+          focusField(display.fields.email ? "email" : "password");
+        },
+      },
+    );
   }
 
   return (

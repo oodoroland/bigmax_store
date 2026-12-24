@@ -4,9 +4,9 @@ import type { SVGProps } from "react";
  * Inline stroke icons (no icon library: a few icons do not justify the bundle cost).
  * Decorative by default: pair with visible text or an aria-label on the control.
  */
-type IconProps = SVGProps<SVGSVGElement>;
+export type IconProps = SVGProps<SVGSVGElement>;
 
-function StrokeIcon({ children, ...props }: IconProps) {
+export function StrokeIcon({ children, ...props }: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -73,6 +73,38 @@ export function AlertIcon(props: IconProps) {
     <StrokeIcon {...props}>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7.5v5M12 16.2v.3" />
+    </StrokeIcon>
+  );
+}
+
+export function MenuIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </StrokeIcon>
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </StrokeIcon>
+  );
+}
+
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </StrokeIcon>
+  );
+}
+
+export function SignOutIcon(props: IconProps) {
+  return (
+    <StrokeIcon {...props}>
+      <path d="M9 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3M16 16l4-4-4-4M20 12H10" />
     </StrokeIcon>
   );
 }
