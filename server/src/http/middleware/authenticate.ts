@@ -40,7 +40,6 @@ export function authenticate({ env, db, logger }: AuthMiddlewareDeps): RequestHa
     req.auth = {
       sessionId: session.sessionId,
       userId: session.userId,
-      businessId: session.businessId,
       email: session.email,
       name: session.name,
       roles: session.roles,
@@ -79,7 +78,6 @@ export function requirePermission({ db, logger }: AuthMiddlewareDeps, permission
     if (auth.permissions.includes(permission)) return next();
 
     await recordSecurityEvent(db, logger, {
-      businessId: auth.businessId,
       actor: { type: "STAFF", id: auth.userId },
       action: "access.denied",
       outcome: "DENIED",

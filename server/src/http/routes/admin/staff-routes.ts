@@ -20,11 +20,11 @@ export function staffRoutes({ db }: { db: Database }): Router {
 
   router.get("/", async (req, res) => {
     const page = parseInput(pageQuerySchema, req.query);
-    res.json(await listStaff(db, requireAuth(req).businessId, page));
+    res.json(await listStaff(db, page));
   });
 
   router.get("/:id", async (req, res) => {
-    res.json(await getStaff(db, requireAuth(req).businessId, idParam(req.params.id, "Staff member")));
+    res.json(await getStaff(db, idParam(req.params.id, "Staff member")));
   });
 
   router.post("/", async (req, res) => {

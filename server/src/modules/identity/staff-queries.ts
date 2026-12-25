@@ -17,8 +17,7 @@ export interface StaffView {
   version: number;
 }
 
-export const staffSelect = (businessId: string) =>
-  ({
+export const staffSelect = {
     id: true,
     email: true,
     name: true,
@@ -28,10 +27,10 @@ export const staffSelect = (businessId: string) =>
     lastLoginAt: true,
     createdAt: true,
     version: true,
-    roles: { where: { businessId }, select: { role: true }, orderBy: { role: "asc" } },
-  }) satisfies Prisma.UserSelect;
+    roles: { select: { role: true }, orderBy: { role: "asc" } },
+} satisfies Prisma.UserSelect;
 
-type StaffRow = Prisma.UserGetPayload<{ select: ReturnType<typeof staffSelect> }>;
+type StaffRow = Prisma.UserGetPayload<{ select: typeof staffSelect }>;
 
 export function toStaffView(row: StaffRow): StaffView {
   return {
@@ -48,13 +47,13 @@ export function toStaffView(row: StaffRow): StaffView {
   };
 }
 
-/** Only users with at least one role in this business are visible to it. */
-export const memberOf = (businessId: string): Prisma.UserWhereInput => ({ roles: { some: { businessId } } });
+/** Staff are users with at least one role; anyone else is invisible to the staff endpoints. */
+const isStaff: Prisma.UserWhereInput = { roles: { some: {} } };
 
-export async function listStaff(db: Database, businessId: string, page: PageQuery): Promise<Page<StaffView>> {
+export async function listStaff(db: Database, page: PageQuery): Promise<Page<StaffView>> {
   const rows = await db.user.findMany({
-    where: { ...memberOf(businessId), ...(page.cursor && { id: { lt: page.cursor } }) },
-    select: staffSelect(businessId),
+    where: { ...isStaff, ...(page.cursor && { id: { lt: page.cursor } }) },
+    select: staffSelect,
     orderBy: { id: "desc" },
     take: page.limit + 1,
   });
@@ -62,8 +61,8 @@ export async function listStaff(db: Database, businessId: string, page: PageQuer
   return { items: result.items.map(toStaffView), nextCursor: result.nextCursor };
 }
 
-export async function getStaff(db: Database, businessId: string, userId: string): Promise<StaffView> {
-  const row = await db.user.findFirst({ where: { id: userId, ...memberOf(businessId) }, select: staffSelect(businessId) });
+export async function getStaff(db: Database, userId: string): Promise<StaffView> {
+  const row = await db.user.findFirst({ where: { id: userId, ...isStaff }, select: staffSelect });
   if (!row) throw new AppError("NOT_FOUND", "Staff member not found.");
   return toStaffView(row);
 }

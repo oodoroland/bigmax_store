@@ -2,17 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { createTestContext, type TestContext } from "../helpers/test-app.js";
-import { seedBusiness, seedStaff, signIn, type SignedIn } from "../helpers/identity.js";
+import { seedStaff, signIn, type SignedIn } from "../helpers/identity.js";
 
 const STAFF = "/api/v1/admin/staff";
 let ctx: TestContext;
-let businessId: string;
 let owner: SignedIn;
 
 beforeAll(async () => {
   ctx = await createTestContext();
-  businessId = await seedBusiness(ctx.db);
-  owner = await signIn(ctx.app, (await seedStaff(ctx.db, businessId, { roles: ["OWNER"] })).email);
+  owner = await signIn(ctx.app, (await seedStaff(ctx.db, { roles: ["OWNER"] })).email);
 });
 afterAll(async () => {
   await ctx.close();
@@ -25,7 +23,7 @@ const patch = (session: SignedIn, path: string, body: object) =>
 
 describe("authorization", () => {
   it("denies non-owners and records the denial (T18 pattern)", async () => {
-    const sales = await seedStaff(ctx.db, businessId, { roles: ["SALES", "FINANCE"] });
+    const sales = await seedStaff(ctx.db, { roles: ["SALES", "FINANCE"] });
     const session = await signIn(ctx.app, sales.email);
     const res = await session.agent.get(STAFF);
     expect(res.status).toBe(403);
@@ -34,9 +32,8 @@ describe("authorization", () => {
     expect(denial?.reason).toBe("MISSING_PERMISSION:staff.manage");
   });
 
-  it("hides staff of other businesses (404, not 403)", async () => {
-    const otherBusiness = await seedBusiness(ctx.db);
-    const outsider = await seedStaff(ctx.db, otherBusiness, { roles: ["SALES"] });
+  it("hides users who hold no staff role (404, not 403)", async () => {
+    const outsider = await seedStaff(ctx.db, { roles: [] });
     await owner.agent.get(`${STAFF}/${outsider.id}`).expect(404);
     await patch(owner, `${STAFF}/${outsider.id}`, { status: "DISABLED", expectedVersion: 1 }).expect(404);
     const list = await owner.agent.get(`${STAFF}?limit=100`);
@@ -80,28 +77,29 @@ describe("create staff", () => {
 
 describe("list staff", () => {
   it("paginates newest first with a cursor", async () => {
-    const business = await seedBusiness(ctx.db);
-    const boss = await seedStaff(ctx.db, business, { roles: ["OWNER"] });
-    for (let index = 0; index < 4; index += 1) await seedStaff(ctx.db, business, { roles: ["SALES"] });
-    const session = await signIn(ctx.app, boss.email);
+    // Test files run one at a time, so the five staff seeded here are the newest in the database.
+    const seeded: string[] = [];
+    for (let index = 0; index < 5; index += 1) seeded.push((await seedStaff(ctx.db, { roles: ["SALES"] })).id);
 
-    const first = await session.agent.get(`${STAFF}?limit=3`);
+    const first = await owner.agent.get(`${STAFF}?limit=3`);
     expect(first.body.items).toHaveLength(3);
     expect(first.body.nextCursor).toEqual(expect.any(String));
-    const second = await session.agent.get(`${STAFF}?limit=3&cursor=${first.body.nextCursor}`);
+    const second = await owner.agent.get(`${STAFF}?limit=2&cursor=${first.body.nextCursor}`);
     expect(second.body.items).toHaveLength(2);
-    expect(second.body.nextCursor).toBeNull();
     const ids = [...first.body.items, ...second.body.items].map((item: { id: string }) => item.id);
-    expect(new Set(ids).size).toBe(5);
+    expect(ids).toEqual([...seeded].reverse());
 
-    expect((await session.agent.get(`${STAFF}?limit=500`)).status).toBe(400);
-    expect((await session.agent.get(`${STAFF}?cursor=nope`)).status).toBe(400);
+    const pastTheEnd = await owner.agent.get(`${STAFF}?cursor=00000000-0000-7000-8000-000000000000`);
+    expect(pastTheEnd.body).toEqual({ items: [], nextCursor: null });
+
+    expect((await owner.agent.get(`${STAFF}?limit=500`)).status).toBe(400);
+    expect((await owner.agent.get(`${STAFF}?cursor=nope`)).status).toBe(400);
   });
 });
 
 describe("update staff", () => {
   it("changes roles, revokes the member's sessions and audits previous/new values", async () => {
-    const member = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const member = await seedStaff(ctx.db, { roles: ["SALES"] });
     const memberSession = await signIn(ctx.app, member.email);
     const res = await patch(owner, `${STAFF}/${member.id}`, { roles: ["SALES", "FULFILLMENT"], expectedVersion: 1 });
     expect(res.status).toBe(200);
@@ -113,14 +111,14 @@ describe("update staff", () => {
   });
 
   it("renaming does not revoke sessions", async () => {
-    const member = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const member = await seedStaff(ctx.db, { roles: ["SALES"] });
     const memberSession = await signIn(ctx.app, member.email);
     await patch(owner, `${STAFF}/${member.id}`, { name: "Renamed", expectedVersion: 1 }).expect(200);
     await memberSession.agent.get("/api/v1/admin/me").expect(200);
   });
 
   it("disabling blocks login and kills sessions; re-enabling clears lockout", async () => {
-    const member = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const member = await seedStaff(ctx.db, { roles: ["SALES"] });
     const memberSession = await signIn(ctx.app, member.email);
     await patch(owner, `${STAFF}/${member.id}`, { status: "DISABLED", expectedVersion: 1 }).expect(200);
     await memberSession.agent.get("/api/v1/admin/me").expect(401);
@@ -132,7 +130,7 @@ describe("update staff", () => {
   });
 
   it("rejects stale versions with VERSION_CONFLICT and changes nothing", async () => {
-    const member = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const member = await seedStaff(ctx.db, { roles: ["SALES"] });
     await patch(owner, `${STAFF}/${member.id}`, { name: "First", expectedVersion: 1 }).expect(200);
     const stale = await patch(owner, `${STAFF}/${member.id}`, { name: "Second", expectedVersion: 1 });
     expect(stale.status).toBe(409);
@@ -150,9 +148,8 @@ describe("update staff", () => {
 
 describe("owner safety under concurrency", () => {
   it("two owners disabling each other at the same time: exactly one succeeds", async () => {
-    const business = await seedBusiness(ctx.db);
-    const a = await seedStaff(ctx.db, business, { roles: ["OWNER"] });
-    const b = await seedStaff(ctx.db, business, { roles: ["OWNER"] });
+    const a = await seedStaff(ctx.db, { roles: ["OWNER"] });
+    const b = await seedStaff(ctx.db, { roles: ["OWNER"] });
     const [sessionA, sessionB] = await Promise.all([signIn(ctx.app, a.email), signIn(ctx.app, b.email)]);
 
     const results = await Promise.all([
@@ -163,16 +160,14 @@ describe("owner safety under concurrency", () => {
     expect(statuses[0]).toBe(200);
     expect([401, 403]).toContain(statuses[1]);
 
-    const activeOwners = await ctx.db.user.count({
-      where: { status: "ACTIVE", roles: { some: { businessId: business, role: "OWNER" } } },
-    });
-    expect(activeOwners).toBe(1);
+    const stillActive = await ctx.db.user.count({ where: { id: { in: [a.id, b.id] }, status: "ACTIVE" } });
+    expect(stillActive).toBe(1);
   });
 });
 
 describe("password reset and session revocation by owner", () => {
   it("issues a new temporary password, clears lockout and revokes sessions", async () => {
-    const member = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const member = await seedStaff(ctx.db, { roles: ["SALES"] });
     const memberSession = await signIn(ctx.app, member.email);
     await ctx.db.user.update({ where: { id: member.id }, data: { failedLoginCount: 5, lockedUntil: new Date(Date.now() + 600_000) } });
 
@@ -188,7 +183,7 @@ describe("password reset and session revocation by owner", () => {
   });
 
   it("revokes all of a member's sessions", async () => {
-    const member = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const member = await seedStaff(ctx.db, { roles: ["SALES"] });
     const s1 = await signIn(ctx.app, member.email);
     await signIn(ctx.app, member.email);
     const res = await post(owner, `${STAFF}/${member.id}/revoke-sessions`);

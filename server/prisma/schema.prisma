@@ -18,20 +18,6 @@ datasource db {
   provider = "postgresql"
 }
 
-model Business {
-  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name          String
-  timezone      String
-  policyVersion Int      @default(1) @map("policy_version")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  staffRoles StaffRoleAssignment[]
-  sessions   Session[]
-
-  @@map("businesses")
-}
-
 // ───────────────────────── Identity (increment 1.1) ─────────────────────────
 
 enum UserStatus {
@@ -74,18 +60,15 @@ model User {
   @@map("users")
 }
 
-/// A user's roles within a business. Permissions are derived in code (deny by default).
+/// A user's staff roles. Permissions are derived in code (deny by default).
 model StaffRoleAssignment {
-  businessId String    @map("business_id") @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  role       StaffRole
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userId    String    @map("user_id") @db.Uuid
+  role      StaffRole
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  @@id([businessId, userId, role], map: "staff_roles_pkey")
-  @@index([userId], map: "staff_roles_user_idx")
+  @@id([userId, role], map: "staff_roles_pkey")
   @@map("staff_roles")
 }
 
@@ -94,7 +77,6 @@ model Session {
   id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   tokenHash         Bytes     @unique(map: "sessions_token_hash_uq") @map("token_hash")
   userId            String    @map("user_id") @db.Uuid
-  businessId        String    @map("business_id") @db.Uuid
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
   absoluteExpiresAt DateTime  @map("absolute_expires_at") @db.Timestamptz(6)
@@ -103,8 +85,7 @@ model Session {
   ipAddress         String?   @map("ip_address") @db.Inet
   userAgent         String?   @map("user_agent")
 
-  user     User     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId, createdAt], map: "sessions_user_created_idx")
   @@map("sessions")
@@ -113,7 +94,6 @@ model Session {
 /// Append-only audit trail (§10). UPDATE/DELETE are blocked by trigger.
 model AuditEvent {
   id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  businessId String?  @map("business_id") @db.Uuid
   actorType  String   @map("actor_type")
   actorId    String?  @map("actor_id") @db.Uuid
   action     String
@@ -126,8 +106,36 @@ model AuditEvent {
   ipAddress  String?  @map("ip_address") @db.Inet
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  @@index([businessId, createdAt], map: "audit_events_business_created_idx")
+  @@index([createdAt], map: "audit_events_created_idx")
   @@index([targetType, targetId], map: "audit_events_target_idx")
   @@index([actorId, createdAt], map: "audit_events_actor_created_idx")
   @@map("audit_events")
+}
+
+// ───────────────────────── Catalog (increment 1.2, ADR-017) ─────────────────────────
+
+/// Two-level category tree. The database enforces two levels and no cycles: the parent FK is
+/// (parent_id, parent_is_top) → (id, is_top), both computed columns (see migration
+/// 20261224224105_catalog_categories). Never write isTop or parentIsTop.
+model Category {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  parentId    String?   @map("parent_id") @db.Uuid
+  name        String
+  slug        String    @unique(map: "categories_slug_uq")
+  description String?
+  isVisible   Boolean   @default(true) @map("is_visible")
+  sortOrder   Int       @default(0) @map("sort_order")
+  version     Int       @default(1)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  isTop       Boolean   @default(dbgenerated("(parent_id IS NULL)")) @map("is_top")
+  parentIsTop Boolean   @default(dbgenerated("(parent_id IS NOT NULL)")) @map("parent_is_top")
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId, parentIsTop], references: [id, isTop], onDelete: Restrict, onUpdate: Restrict, map: "categories_parent_fkey")
+  children Category[] @relation("CategoryTree")
+
+  @@unique([id, isTop], map: "categories_id_is_top_uq")
+  @@index([parentId], map: "categories_parent_idx")
+  @@map("categories")
 }

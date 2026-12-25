@@ -1,15 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createTestContext, type TestContext } from "../helpers/test-app.js";
-import { cookieAttributes, seedBusiness, seedStaff, signIn } from "../helpers/identity.js";
+import { cookieAttributes, seedStaff, signIn } from "../helpers/identity.js";
 
 const ME = "/api/v1/admin/me";
 let ctx: TestContext;
-let businessId: string;
 
 beforeAll(async () => {
   ctx = await createTestContext();
-  businessId = await seedBusiness(ctx.db);
 });
 afterAll(async () => {
   await ctx.close();
@@ -31,7 +29,7 @@ describe("authentication", () => {
   });
 
   it("returns the current identity with a CSRF token", async () => {
-    const staff = await seedStaff(ctx.db, businessId, { roles: ["INVENTORY"] });
+    const staff = await seedStaff(ctx.db, { roles: ["INVENTORY"] });
     const session = await signIn(ctx.app, staff.email);
     const res = await session.agent.get(ME);
     expect(res.status).toBe(200);
@@ -42,14 +40,14 @@ describe("authentication", () => {
 
 describe("expiry and revocation", () => {
   it("expires after the idle timeout", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const session = await signIn(ctx.app, staff.email);
     await ctx.db.$executeRaw`UPDATE sessions SET last_seen_at = now() - interval '31 minutes' WHERE id = ${session.sessionId}::uuid`;
     await session.agent.get(ME).expect(401);
   });
 
   it("expires at the absolute lifetime even when active", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const session = await signIn(ctx.app, staff.email);
     await ctx.db.$executeRaw`
       UPDATE sessions SET created_at = now() - interval '13 hours', absolute_expires_at = now() - interval '1 second'
@@ -58,7 +56,7 @@ describe("expiry and revocation", () => {
   });
 
   it("refreshes last activity at most once per minute", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const session = await signIn(ctx.app, staff.email);
     const seen = async () =>
       (await ctx.db.session.findUniqueOrThrow({ where: { id: session.sessionId } })).lastSeenAt.getTime();
@@ -74,14 +72,14 @@ describe("expiry and revocation", () => {
   });
 
   it("rejects an existing session as soon as the account is disabled", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const session = await signIn(ctx.app, staff.email);
     await ctx.db.user.update({ where: { id: staff.id }, data: { status: "DISABLED" } });
     await session.agent.get(ME).expect(401);
   });
 
   it("logout revokes server-side so a copied cookie stops working", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const session = await signIn(ctx.app, staff.email);
     const res = await session.agent.post("/api/v1/admin/auth/logout");
     expect(res.status).toBe(204);
@@ -97,7 +95,7 @@ describe("expiry and revocation", () => {
   });
 
   it("logout-all revokes every session of the user", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const a = await signIn(ctx.app, staff.email);
     const b = await signIn(ctx.app, staff.email);
     const res = await a.agent.post("/api/v1/admin/auth/logout-all").set("X-CSRF-Token", a.csrfToken);
@@ -109,7 +107,7 @@ describe("expiry and revocation", () => {
 
 describe("own session management", () => {
   it("lists live sessions and marks the current one", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     await signIn(ctx.app, staff.email);
     const current = await signIn(ctx.app, staff.email);
     const res = await current.agent.get(`${ME}/sessions`);
@@ -118,7 +116,7 @@ describe("own session management", () => {
   });
 
   it("revokes one of the user's other sessions", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const other = await signIn(ctx.app, staff.email);
     const current = await signIn(ctx.app, staff.email);
     await current.agent.delete(`${ME}/sessions/${other.sessionId}`).set("X-CSRF-Token", current.csrfToken).expect(204);
@@ -127,15 +125,15 @@ describe("own session management", () => {
   });
 
   it("cannot revoke another user's session (404, no probing)", async () => {
-    const victim = await signIn(ctx.app, (await seedStaff(ctx.db, businessId)).email);
-    const attacker = await signIn(ctx.app, (await seedStaff(ctx.db, businessId)).email);
+    const victim = await signIn(ctx.app, (await seedStaff(ctx.db)).email);
+    const attacker = await signIn(ctx.app, (await seedStaff(ctx.db)).email);
     const res = await attacker.agent.delete(`${ME}/sessions/${victim.sessionId}`).set("X-CSRF-Token", attacker.csrfToken);
     expect(res.status).toBe(404);
     await victim.agent.get(ME).expect(200);
   });
 
   it("returns 404 for malformed session ids", async () => {
-    const session = await signIn(ctx.app, (await seedStaff(ctx.db, businessId)).email);
+    const session = await signIn(ctx.app, (await seedStaff(ctx.db)).email);
     await session.agent.delete(`${ME}/sessions/not-a-uuid`).set("X-CSRF-Token", session.csrfToken).expect(404);
   });
 });

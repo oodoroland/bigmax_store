@@ -6,7 +6,7 @@ cp .env.example .env        # local defaults match docker-compose
 pnpm db:up                  # PostgreSQL 18 on :5434, Redis 8 on :6380
 pnpm db:migrate             # apply migrations to dev DB
 pnpm db:generate            # generate Prisma client
-pnpm owner:create --business "BigMax" --timezone Africa/Monrovia --email you@example.com --name "Your Name"
+pnpm owner:create --email you@example.com --name "Your Name"
 pnpm dev                    # http://localhost:4000/health/ready
 pnpm test                   # migrates and tests against bigmax_test
 ```

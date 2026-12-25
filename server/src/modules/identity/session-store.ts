@@ -27,7 +27,6 @@ const RETENTION_DAYS = 30;
 export interface ActiveSession {
   sessionId: string;
   userId: string;
-  businessId: string;
   email: string;
   name: string;
   status: UserStatus;
@@ -41,7 +40,6 @@ export async function createSession(
   sql: SqlClient,
   input: {
     userId: string;
-    businessId: string;
     tokenHash: Uint8Array<ArrayBuffer>;
     absoluteHours: number;
     ipAddress: string | null;
@@ -49,8 +47,8 @@ export async function createSession(
   },
 ): Promise<{ id: string; absoluteExpiresAt: Date }> {
   const rows = await sql.$queryRaw<{ id: string; absoluteExpiresAt: Date }[]>`
-    INSERT INTO sessions (token_hash, user_id, business_id, absolute_expires_at, ip_address, user_agent)
-    VALUES (${input.tokenHash}, ${input.userId}::uuid, ${input.businessId}::uuid,
+    INSERT INTO sessions (token_hash, user_id, absolute_expires_at, ip_address, user_agent)
+    VALUES (${input.tokenHash}, ${input.userId}::uuid,
             now() + make_interval(hours => ${input.absoluteHours}::int),
             ${input.ipAddress}::inet, ${input.userAgent})
     RETURNING id, absolute_expires_at AS "absoluteExpiresAt"`;
@@ -66,11 +64,11 @@ export async function findActiveSession(
   idleMinutes: number,
 ): Promise<ActiveSession | null> {
   const rows = await db.$queryRaw<ActiveSession[]>`
-    SELECT s.id AS "sessionId", s.user_id AS "userId", s.business_id AS "businessId",
+    SELECT s.id AS "sessionId", s.user_id AS "userId",
            u.email, u.name, u.status, u.must_change_password AS "mustChangePassword",
            COALESCE((SELECT array_agg(r.role::text ORDER BY r.role)
                      FROM staff_roles r
-                     WHERE r.user_id = s.user_id AND r.business_id = s.business_id), '{}') AS roles,
+                     WHERE r.user_id = s.user_id), '{}') AS roles,
            s.absolute_expires_at AS "absoluteExpiresAt",
            (s.last_seen_at < now() - make_interval(secs => ${TOUCH_INTERVAL_SECONDS}::int)) AS "needsTouch"
     FROM sessions s
@@ -95,11 +93,11 @@ export async function revokeSessionByToken(
   sql: SqlClient,
   tokenHash: Uint8Array<ArrayBuffer>,
   reason: RevokeReason,
-): Promise<{ id: string; userId: string; businessId: string } | null> {
-  const rows = await sql.$queryRaw<{ id: string; userId: string; businessId: string }[]>`
+): Promise<{ id: string; userId: string } | null> {
+  const rows = await sql.$queryRaw<{ id: string; userId: string }[]>`
     UPDATE sessions SET revoked_at = now(), revoked_reason = ${reason}
     WHERE token_hash = ${tokenHash} AND revoked_at IS NULL
-    RETURNING id, user_id AS "userId", business_id AS "businessId"`;
+    RETURNING id, user_id AS "userId"`;
   return rows[0] ?? null;
 }
 

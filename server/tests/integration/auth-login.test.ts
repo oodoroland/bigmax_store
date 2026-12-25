@@ -1,15 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createTestContext, type TestContext } from "../helpers/test-app.js";
-import { cookieAttributes, seedBusiness, seedStaff, signIn, TEST_PASSWORD } from "../helpers/identity.js";
+import { cookieAttributes, seedStaff, signIn, TEST_PASSWORD } from "../helpers/identity.js";
 
 const LOGIN = "/api/v1/admin/auth/login";
 let ctx: TestContext;
-let businessId: string;
 
 beforeAll(async () => {
   ctx = await createTestContext();
-  businessId = await seedBusiness(ctx.db);
 });
 afterAll(async () => {
   await ctx.close();
@@ -17,7 +15,7 @@ afterAll(async () => {
 
 describe("login success", () => {
   it("issues an HttpOnly SameSite=Strict session cookie, CSRF token and permissions", async () => {
-    const staff = await seedStaff(ctx.db, businessId, { roles: ["SALES"] });
+    const staff = await seedStaff(ctx.db, { roles: ["SALES"] });
     const res = await request(ctx.app).post(LOGIN).send({ email: staff.email, password: TEST_PASSWORD });
 
     expect(res.status).toBe(200);
@@ -47,13 +45,13 @@ describe("login success", () => {
   });
 
   it("treats email case and surrounding whitespace as the same account", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const res = await request(ctx.app).post(LOGIN).send({ email: `  ${staff.email.toUpperCase()} `, password: TEST_PASSWORD });
     expect(res.status).toBe(200);
   });
 
   it("stores only a hash of the session token", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const res = await request(ctx.app).post(LOGIN).send({ email: staff.email, password: TEST_PASSWORD });
     const token = cookieAttributes(res).split(";")[0]?.split("=")[1] ?? "";
     const rows = await ctx.db.$queryRaw<{ hashed: number; plain: number }[]>`
@@ -73,9 +71,9 @@ describe("login failures reveal nothing about the account", () => {
   };
 
   it("returns the same response for unknown email, wrong password, disabled and role-less accounts", async () => {
-    const active = await seedStaff(ctx.db, businessId);
-    const disabled = await seedStaff(ctx.db, businessId, { status: "DISABLED" });
-    const roleless = await seedStaff(ctx.db, businessId, { roles: [] });
+    const active = await seedStaff(ctx.db);
+    const disabled = await seedStaff(ctx.db, { status: "DISABLED" });
+    const roleless = await seedStaff(ctx.db, { roles: [] });
 
     expectGenericFailure(await request(ctx.app).post(LOGIN).send({ email: "nobody@test.bigmax", password: TEST_PASSWORD }));
     expectGenericFailure(await request(ctx.app).post(LOGIN).send({ email: active.email, password: "wrong-password-1" }));
@@ -100,7 +98,7 @@ describe("login failures reveal nothing about the account", () => {
 
 describe("account lockout", () => {
   it("locks after 5 failures, rejects the correct password while locked, and unlocks after expiry", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     for (let attempt = 0; attempt < 5; attempt += 1) {
       await request(ctx.app).post(LOGIN).send({ email: staff.email, password: "wrong-password-1" }).expect(401);
     }
@@ -118,7 +116,7 @@ describe("account lockout", () => {
   });
 
   it("counts concurrent wrong guesses atomically", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     await Promise.all(
       Array.from({ length: 8 }, () => request(ctx.app).post(LOGIN).send({ email: staff.email, password: "wrong-password-1" })),
     );
@@ -130,7 +128,7 @@ describe("account lockout", () => {
 
 describe("session lifecycle at login", () => {
   it("revokes a pre-existing session cookie on login (session fixation)", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const first = await signIn(ctx.app, staff.email);
     const second = await first.agent.post(LOGIN).send({ email: staff.email, password: TEST_PASSWORD });
     expect(second.status).toBe(200);
@@ -141,7 +139,7 @@ describe("session lifecycle at login", () => {
   });
 
   it("keeps at most MAX_SESSIONS_PER_USER live sessions, revoking the oldest", async () => {
-    const staff = await seedStaff(ctx.db, businessId);
+    const staff = await seedStaff(ctx.db);
     const sessions = [];
     for (let index = 0; index < 6; index += 1) sessions.push(await signIn(ctx.app, staff.email));
 

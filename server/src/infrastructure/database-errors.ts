@@ -43,3 +43,9 @@ export function isUniqueViolation(error: unknown, constraint: string): boolean {
   const info = postgresErrorInfo(error);
   return info?.sqlState === "23505" && info.constraint === constraint;
 }
+
+/** A row is still referenced (ON DELETE RESTRICT), e.g. deleting a category that has children. */
+export function isForeignKeyViolation(error: unknown, constraint: string): boolean {
+  const info = postgresErrorInfo(error);
+  return info?.sqlState === "23503" && info.constraint === constraint;
+}

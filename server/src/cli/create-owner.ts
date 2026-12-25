@@ -1,7 +1,7 @@
 /**
- * Bootstraps the business and its first owner account. There is no public sign-up.
+ * Bootstraps the store's first owner account. There is no public sign-up.
  *
- *   pnpm owner:create --business "BigMax" --timezone Africa/Monrovia --email owner@example.com --name "Owner Name"
+ *   pnpm owner:create --email owner@example.com --name "Owner Name"
  *
  * Prints a one-time temporary password; the owner must change it at first login.
  * Refuses to run once any owner exists (further staff are created from the admin app).
@@ -14,8 +14,6 @@ import { normalizeEmail } from "../modules/identity/auth-service.js";
 import { generateTemporaryPassword, hashPassword } from "../modules/identity/passwords.js";
 
 const argsSchema = z.strictObject({
-  business: z.string().trim().min(1).max(200),
-  timezone: z.string().refine((zone) => Intl.supportedValuesOf("timeZone").includes(zone), "unknown IANA time zone"),
   email: z.string().trim().toLowerCase().pipe(z.email()),
   name: z.string().trim().min(1).max(120),
 });
@@ -23,8 +21,6 @@ const argsSchema = z.strictObject({
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
-      business: { type: "string" },
-      timezone: { type: "string" },
       email: { type: "string" },
       name: { type: "string" },
     },
@@ -40,27 +36,23 @@ async function main(): Promise<void> {
   const passwordHash = await hashPassword(temporaryPassword);
 
   try {
-    const result = await db.$transaction(async (tx) => {
+    const email = await db.$transaction(async (tx) => {
       // Serialize concurrent bootstrap runs.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('bigmax:create-owner'))`;
       if ((await tx.staffRoleAssignment.count({ where: { role: "OWNER" } })) > 0) {
         throw new Error("An owner already exists. Create additional staff from the admin app.");
       }
-      const business =
-        (await tx.business.findFirst({ orderBy: { createdAt: "asc" } })) ??
-        (await tx.business.create({ data: { name: args.business, timezone: args.timezone } }));
       const user = await tx.user.create({
         data: {
           email: normalizeEmail(args.email),
           name: args.name,
           passwordHash,
           mustChangePassword: true,
-          roles: { create: { role: "OWNER", businessId: business.id } },
+          roles: { create: { role: "OWNER" } },
         },
       });
       await tx.auditEvent.create({
         data: {
-          businessId: business.id,
           actorType: "SYSTEM",
           action: "staff.bootstrap_owner",
           targetType: "user",
@@ -68,11 +60,11 @@ async function main(): Promise<void> {
           outcome: "SUCCESS",
         },
       });
-      return { business: business.name, email: user.email };
+      return user.email;
     });
 
     process.stdout.write(
-      `Owner created for "${result.business}": ${result.email}\n` +
+      `Owner created: ${email}\n` +
         `Temporary password (shown once, change at first login): ${temporaryPassword}\n`,
     );
   } finally {
