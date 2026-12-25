@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { QueryProvider } from "@/components/providers/query-provider";
 
 /** Staff area: never indexed or shown in search results, even if a URL leaks (PRD NFR-08). */
 export const metadata: Metadata = {
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
-  return children;
+  return <QueryProvider>{children}</QueryProvider>;
 }

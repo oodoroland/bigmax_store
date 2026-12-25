@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FormAlert } from "@/components/ui/form-alert";
 import { PasswordField } from "@/components/ui/password-field";
 import { toDisplayError, type DisplayError } from "@/lib/api/error-message";
-import { changePassword } from "@/lib/api/staff-auth";
+import { useChangePassword } from "@/lib/auth/staff-auth-mutations";
 import { useStaffSession } from "@/lib/auth/use-staff-session";
 
 type Field = "currentPassword" | "newPassword" | "confirmPassword";
@@ -28,8 +28,9 @@ function validate(current: string, next: string, confirm: string): FieldErrors {
 
 export function ChangePasswordForm() {
   const router = useRouter();
-  const sessionState = useStaffSession();
-  const [pending, setPending] = useState(false);
+  const sessionQuery = useStaffSession();
+  const changePassword = useChangePassword();
+  const { reset: resetChangePassword } = changePassword;
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<DisplayError | null>(null);
 
@@ -37,15 +38,19 @@ export function ChangePasswordForm() {
   // transient state on hide so returning shows a fresh form, not a stuck spinner or old error.
   useLayoutEffect(() => {
     return () => {
-      setPending(false);
+      resetChangePassword();
       setFieldErrors({});
       setFormError(null);
     };
-  }, []);
+  }, [resetChangePassword]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const session = sessionQuery.data;
+  // Stay busy after success too, through navigation, so the form cannot be submitted twice.
+  const saving = changePassword.isPending || changePassword.isSuccess;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || sessionState.status !== "ready") return;
+    if (saving || !session) return;
 
     const form = event.currentTarget;
     const data = new FormData(form);
@@ -60,22 +65,25 @@ export function ChangePasswordForm() {
       return;
     }
 
-    setPending(true);
-    try {
-      await changePassword(sessionState.session.csrfToken, { currentPassword, newPassword });
-      // Next.js keeps visited routes mounted (hidden), so clear passwords from the DOM now.
-      form.reset();
-      router.replace("/admin");
-    } catch (error) {
-      const display = toDisplayError(error);
-      setFormError(display);
-      setFieldErrors({ currentPassword: display.fields.currentPassword, newPassword: display.fields.newPassword });
-      setPending(false);
-    }
+    changePassword.mutate(
+      { csrfToken: session.csrfToken, currentPassword, newPassword },
+      {
+        onSuccess: () => {
+          // Next.js keeps visited routes mounted (hidden), so clear passwords from the DOM now.
+          form.reset();
+          router.replace("/admin");
+        },
+        onError: (error) => {
+          const display = toDisplayError(error);
+          setFormError(display);
+          setFieldErrors({ currentPassword: display.fields.currentPassword, newPassword: display.fields.newPassword });
+        },
+      },
+    );
   }
 
-  if (sessionState.status === "error") {
-    const display = toDisplayError(sessionState.error);
+  if (sessionQuery.isError) {
+    const display = toDisplayError(sessionQuery.error);
     return (
       <div className="mt-8">
         <FormAlert message={display.message} requestId={display.requestId} />
@@ -124,8 +132,8 @@ export function ChangePasswordForm() {
       <Button
         type="submit"
         size="lg"
-        pending={pending || sessionState.status === "loading"}
-        pendingLabel={sessionState.status === "loading" ? "Loading…" : "Saving…"}
+        pending={saving || !session}
+        pendingLabel={session ? "Saving…" : "Loading…"}
         className="mt-8 w-full"
       >
         Save password

@@ -20,6 +20,7 @@ export default function StaffAuthLayout({ children }: LayoutProps<"/admin">) {
             width={128}
             height={42}
             unoptimized
+            loading="eager"
             className="h-auto w-32 lg:hidden"
           />
           <Link

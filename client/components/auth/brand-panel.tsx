@@ -47,6 +47,7 @@ export function BrandPanel() {
         width={192}
         height={62}
         unoptimized
+        loading="eager"
         className="absolute top-7 left-9 h-auto w-48"
       />
 
