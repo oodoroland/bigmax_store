@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, LockIcon, SignOutIcon } from "@/components/icons";
+import { FormAlert } from "@/components/ui/form-alert";
 import type { StaffSession } from "@/lib/api/staff-auth";
 import { leaveSignedInArea } from "@/lib/auth/leave-signed-in-area";
 import { useSignOut } from "@/lib/auth/staff-auth-mutations";
@@ -34,9 +35,9 @@ export function UserMenu({ user }: { user: StaffSession["user"] }) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const signOut = useSignOut();
-  const { reset: resetSignOut } = signOut;
-  // Stay busy after the request settles too, through navigation to sign-in.
-  const signingOut = signOut.isPending || signOut.isSuccess || signOut.isError;
+  const { reset: resetSignOut, isError: signOutFailed } = signOut;
+  // Stay busy after success too, through navigation to sign-in. A failure re-enables the button.
+  const signingOut = signOut.isPending || signOut.isSuccess;
   const roleLabel = user.roles.map((role) => ROLE_LABELS[role] ?? role).join(", ");
 
   // Reset on hide (React Activity keeps the shell mounted after sign-out).
@@ -65,12 +66,18 @@ export function UserMenu({ user }: { user: StaffSession["user"] }) {
     };
   }, [open]);
 
+  // A sign-out error belongs to the open menu; drop it once the menu closes.
+  useEffect(() => {
+    if (!open && signOutFailed) resetSignOut();
+  }, [open, signOutFailed, resetSignOut]);
+
   function handleSignOut() {
     if (signingOut) return;
-    // Sign-out is idempotent server-side; leave the page even if the request failed.
-    signOut.mutate(undefined, { onSettled: () => leaveSignedInArea("/admin/login", queryClient) });
+    // Leave only once the server has ended the session. On a shared computer, showing the sign-in
+    // page after a failed request would leave the session usable by the next person.
+    // The server answers 204 when the session is already gone, so only a real failure stays here.
+    signOut.mutate(undefined, { onSuccess: () => leaveSignedInArea("/admin/login", queryClient) });
   }
-
 
   return (
     <div ref={rootRef} className="relative">
@@ -107,6 +114,11 @@ export function UserMenu({ user }: { user: StaffSession["user"] }) {
               <SignOutIcon className="size-5 text-ink-muted" strokeWidth={1.75} />
               {signingOut ? "Signing out…" : "Sign out"}
             </button>
+            {signOutFailed ? (
+              <div className="px-1 pt-2">
+                <FormAlert message="Could not sign out. Check your connection and try again." />
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -38,7 +38,9 @@ export function createQueryClient(redirects: AuthRedirects): QueryClient {
         staleTime: 30_000,
         retry: (failureCount, error) => failureCount < MAX_QUERY_RETRIES && isRetryable(error),
       },
-      mutations: { retry: false },
+      // "always": run writes even when the browser reports offline, so they fail fast with
+      // NETWORK_ERROR and the form shows it. The default pauses them silently until reconnect.
+      mutations: { retry: false, networkMode: "always" },
     },
   });
 }
