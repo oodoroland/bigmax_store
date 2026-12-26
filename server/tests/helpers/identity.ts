@@ -7,11 +7,6 @@ import { hashPassword } from "../../src/modules/identity/passwords.js";
 
 export const TEST_PASSWORD = "correct-horse-battery-staple";
 
-export async function seedBusiness(db: Database): Promise<string> {
-  const business = await db.business.create({ data: { name: `Test ${randomUUID().slice(0, 8)}`, timezone: "Africa/Monrovia" } });
-  return business.id;
-}
-
 export interface SeededStaff {
   id: string;
   email: string;
@@ -22,7 +17,6 @@ let cachedHash: Promise<string> | undefined;
 
 export async function seedStaff(
   db: Database,
-  businessId: string,
   options: { roles?: StaffRole[]; status?: UserStatus; mustChangePassword?: boolean; password?: string } = {},
 ): Promise<SeededStaff> {
   const password = options.password ?? TEST_PASSWORD;
@@ -35,7 +29,7 @@ export async function seedStaff(
       passwordHash,
       status: options.status ?? "ACTIVE",
       mustChangePassword: options.mustChangePassword ?? false,
-      roles: { create: (options.roles ?? ["OWNER"]).map((role) => ({ role, businessId })) },
+      roles: { create: (options.roles ?? ["OWNER"]).map((role) => ({ role })) },
     },
   });
   return { id: user.id, email, password };

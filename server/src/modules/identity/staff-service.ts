@@ -38,12 +38,11 @@ export async function createStaff(
           name: input.name.trim(),
           passwordHash,
           mustChangePassword: true,
-          roles: { create: input.roles.map((role) => ({ role, businessId: actor.businessId })) },
+          roles: { create: input.roles.map((role) => ({ role })) },
         },
         select: { id: true },
       });
       await recordAudit(tx, {
-        businessId: actor.businessId,
         actor: { type: "STAFF", id: actor.userId },
         action: "staff.create",
         target: { type: "user", id: user.id },
@@ -53,7 +52,7 @@ export async function createStaff(
       });
       return user.id;
     });
-    return { staff: await getStaff(db, actor.businessId, userId), temporaryPassword };
+    return { staff: await getStaff(db, userId), temporaryPassword };
   } catch (error) {
     if (isUniqueViolation(error, "users_email_uq")) {
       throw new AppError("ALREADY_EXISTS", "A staff member with this email already exists.", [
@@ -84,7 +83,7 @@ export async function updateStaff(
 
   await db.$transaction(async (tx) => {
     await lockForStaffChange(tx, actor);
-    const target = await lockTargetStaff(tx, actor.businessId, userId);
+    const target = await lockTargetStaff(tx, userId);
     if (target.version !== patch.expectedVersion) {
       throw new AppError("VERSION_CONFLICT", "This staff member was changed by someone else. Reload and try again.", {
         currentVersion: target.version,
@@ -97,7 +96,7 @@ export async function updateStaff(
     const disabling = target.status === "ACTIVE" && nextStatus === "DISABLED";
     const enabling = target.status === "DISABLED" && nextStatus === "ACTIVE";
     const losesOwner = target.roles.includes("OWNER") && (!nextRoles.includes("OWNER") || disabling);
-    if (losesOwner) await assertAnotherActiveOwner(tx, actor.businessId, userId);
+    if (losesOwner) await assertAnotherActiveOwner(tx, userId);
 
     const updated = await tx.user.update({
       where: { id: userId },
@@ -110,9 +109,9 @@ export async function updateStaff(
       select: { name: true },
     });
     if (rolesChanged) {
-      await tx.staffRoleAssignment.deleteMany({ where: { userId, businessId: actor.businessId } });
+      await tx.staffRoleAssignment.deleteMany({ where: { userId } });
       await tx.staffRoleAssignment.createMany({
-        data: nextRoles.map((role) => ({ role, userId, businessId: actor.businessId })),
+        data: nextRoles.map((role) => ({ role, userId })),
       });
     }
     // Privilege changes take effect immediately: existing sessions carry the old authority.
@@ -120,7 +119,6 @@ export async function updateStaff(
       await sessions.revokeAllUserSessions(tx, userId, disabling ? "ACCOUNT_DISABLED" : "ROLES_CHANGED");
     }
     await recordAudit(tx, {
-      businessId: actor.businessId,
       actor: { type: "STAFF", id: actor.userId },
       action: "staff.update",
       target: { type: "user", id: userId },
@@ -132,7 +130,7 @@ export async function updateStaff(
       context,
     });
   });
-  return getStaff(db, actor.businessId, userId);
+  return getStaff(db, userId);
 }
 
 export async function resetStaffPassword(
@@ -147,7 +145,7 @@ export async function resetStaffPassword(
 
   await db.$transaction(async (tx) => {
     await lockForStaffChange(tx, actor);
-    await lockTargetStaff(tx, actor.businessId, userId);
+    await lockTargetStaff(tx, userId);
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -161,7 +159,6 @@ export async function resetStaffPassword(
     });
     await sessions.revokeAllUserSessions(tx, userId, "PASSWORD_RESET");
     await recordAudit(tx, {
-      businessId: actor.businessId,
       actor: { type: "STAFF", id: actor.userId },
       action: "staff.password_reset",
       target: { type: "user", id: userId },
@@ -169,7 +166,7 @@ export async function resetStaffPassword(
       context,
     });
   });
-  return { staff: await getStaff(db, actor.businessId, userId), temporaryPassword };
+  return { staff: await getStaff(db, userId), temporaryPassword };
 }
 
 export async function revokeStaffSessions(
@@ -181,10 +178,9 @@ export async function revokeStaffSessions(
   assertNotSelf(actor, userId, "Use sign out everywhere for your own sessions.");
   return db.$transaction(async (tx) => {
     await lockForStaffChange(tx, actor);
-    await lockTargetStaff(tx, actor.businessId, userId);
+    await lockTargetStaff(tx, userId);
     const count = await sessions.revokeAllUserSessions(tx, userId, "REVOKED_BY_ADMIN");
     await recordAudit(tx, {
-      businessId: actor.businessId,
       actor: { type: "STAFF", id: actor.userId },
       action: "staff.sessions_revoke",
       target: { type: "user", id: userId },

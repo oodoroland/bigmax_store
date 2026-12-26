@@ -23,7 +23,6 @@ export async function changePassword(
 
   if (!(await verifyPassword(user.passwordHash, input.currentPassword))) {
     await recordSecurityEvent(db, logger, {
-      businessId: auth.businessId,
       actor: { type: "STAFF", id: auth.userId },
       action: "auth.password_change",
       outcome: "FAILED",
@@ -51,14 +50,12 @@ export async function changePassword(
     await sessions.revokeAllUserSessions(tx, auth.userId, "PASSWORD_CHANGED");
     const created = await sessions.createSession(tx, {
       userId: auth.userId,
-      businessId: auth.businessId,
       tokenHash: hashSessionToken(token),
       absoluteHours: env.SESSION_ABSOLUTE_HOURS,
       ipAddress: input.context.ipAddress,
       userAgent: input.context.userAgent,
     });
     await recordAudit(tx, {
-      businessId: auth.businessId,
       actor: { type: "STAFF", id: auth.userId },
       action: "auth.password_change",
       target: { type: "user", id: auth.userId },
@@ -88,7 +85,6 @@ export async function revokeOwnSession(
     // Same response for "not yours" and "does not exist": no session-id probing.
     if (!revoked) throw new AppError("NOT_FOUND", "Session not found.");
     await recordAudit(tx, {
-      businessId: auth.businessId,
       actor: { type: "STAFF", id: auth.userId },
       action: "auth.session_revoke",
       target: { type: "session", id: sessionId },

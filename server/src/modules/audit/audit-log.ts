@@ -11,7 +11,6 @@ export type AuditActor =
 export type AuditOutcome = "SUCCESS" | "DENIED" | "FAILED";
 
 export interface AuditEntry {
-  businessId: string | null;
   actor: AuditActor;
   action: string;
   target?: { type: string; id: string };
@@ -26,7 +25,6 @@ type AuditWriter = Pick<Prisma.TransactionClient, "auditEvent">;
 
 function toRow(entry: AuditEntry): Prisma.AuditEventUncheckedCreateInput {
   return {
-    businessId: entry.businessId,
     actorType: entry.actor.type,
     actorId: entry.actor.id ?? null,
     action: entry.action,

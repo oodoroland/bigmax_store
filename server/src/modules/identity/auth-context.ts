@@ -7,7 +7,6 @@ import type { Permission } from "./permissions.js";
 export interface AuthContext {
   sessionId: string;
   userId: string;
-  businessId: string;
   email: string;
   name: string;
   roles: StaffRole[];

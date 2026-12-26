@@ -82,7 +82,9 @@ export function ChangePasswordForm() {
     );
   }
 
-  if (sessionQuery.isError) {
+  // Only when there is no session at all. A failed background refetch (tab focus) keeps the
+  // cached session, so the form and anything typed into it stay put.
+  if (sessionQuery.isError && !session) {
     const display = toDisplayError(sessionQuery.error);
     return (
       <div className="mt-8">

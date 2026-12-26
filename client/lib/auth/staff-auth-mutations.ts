@@ -26,7 +26,7 @@ export function useChangePassword() {
   });
 }
 
-/** Sign-out is idempotent server-side, so the caller leaves the page even if the request failed. */
+/** The caller leaves the signed-in area only on success: a failed request may have left the session alive. */
 export function useSignOut() {
   return useMutation({ mutationFn: () => signOut() });
 }

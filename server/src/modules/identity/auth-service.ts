@@ -86,7 +86,6 @@ export async function login(
   
   const fail = async (reason: string, userId: string | null): Promise<never> => {
     await recordSecurityEvent(db, logger, {
-      businessId: null,
       actor: userId ? { type: "STAFF", id: userId } : { type: "ANONYMOUS" },
       action: "auth.login",
       outcome: "FAILED",
@@ -112,12 +111,11 @@ export async function login(
 
   const roleRows = await db.staffRoleAssignment.findMany({
     where: { userId: candidate.id },
-    select: { businessId: true, role: true },
+    select: { role: true },
     orderBy: { role: "asc" },
   });
-  const businessId = roleRows[0]?.businessId;
-  if (!businessId) return fail("NO_ROLES", candidate.id);
-  const roles: StaffRole[] = roleRows.filter((row) => row.businessId === businessId).map((row) => row.role);
+  const roles: StaffRole[] = roleRows.map((row) => row.role);
+  if (roles.length === 0) return fail("NO_ROLES", candidate.id);
   const newHash = passwordNeedsRehash(candidate.passwordHash) ? await hashPassword(input.password) : null;
 
   const token = generateSessionToken();
@@ -132,7 +130,6 @@ export async function login(
       WHERE id = ${candidate.id}::uuid`;
     const created = await sessions.createSession(tx, {
       userId: candidate.id,
-      businessId,
       tokenHash: hashSessionToken(token),
       absoluteHours: env.SESSION_ABSOLUTE_HOURS,
       ipAddress: input.context.ipAddress,
@@ -141,7 +138,6 @@ export async function login(
     await sessions.enforceSessionLimit(tx, candidate.id, env.MAX_SESSIONS_PER_USER);
     await sessions.pruneStaleSessions(tx, candidate.id);
     await recordAudit(tx, {
-      businessId,
       actor: { type: "STAFF", id: candidate.id },
       action: "auth.login",
       target: { type: "session", id: created.id },
@@ -154,7 +150,6 @@ export async function login(
   const view = buildSessionView(env, {
     sessionId: session.id,
     userId: candidate.id,
-    businessId,
     email: candidate.email,
     name: candidate.name,
     roles,
@@ -170,7 +165,6 @@ export async function logout(deps: AuthDeps, token: string, context: RequestCont
     const revoked = await sessions.revokeSessionByToken(tx, hashSessionToken(token), "LOGOUT");
     if (!revoked) return;
     await recordAudit(tx, {
-      businessId: revoked.businessId,
       actor: { type: "STAFF", id: revoked.userId },
       action: "auth.logout",
       target: { type: "session", id: revoked.id },
@@ -184,7 +178,6 @@ export async function logoutAll(deps: AuthDeps, auth: AuthContext, context: Requ
   return deps.db.$transaction(async (tx) => {
     const count = await sessions.revokeAllUserSessions(tx, auth.userId, "LOGOUT_ALL");
     await recordAudit(tx, {
-      businessId: auth.businessId,
       actor: { type: "STAFF", id: auth.userId },
       action: "auth.logout_all",
       target: { type: "user", id: auth.userId },
