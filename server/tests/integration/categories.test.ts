@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { postgresErrorInfo } from "../../src/infrastructure/database-errors.js";
+import { isForeignKeyViolation, postgresErrorInfo } from "../../src/infrastructure/database-errors.js";
 import { createTestContext, type TestContext } from "../helpers/test-app.js";
 import { seedStaff, signIn, type SignedIn } from "../helpers/identity.js";
 
@@ -259,15 +259,19 @@ describe("database guarantees (bypassing the application)", () => {
     return null;
   }
 
+  async function rejection(work: Promise<unknown>): Promise<unknown> {
+    try {
+      await work;
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected the database to reject the write");
+  }
+
   it("rejects a third level, a self-parent, a cycle and nesting a parent", async () => {
     const top = await create({ name: uniqueName("Db Top") });
     const other = await create({ name: uniqueName("Db Other") });
     const child = await create({ name: uniqueName("Db Child"), parentId: top.id });
-
-    const thirdLevel = ctx.db.$executeRaw`
-      INSERT INTO categories (name, slug, parent_id, updated_at)
-      VALUES (${uniqueName("Db Grandchild")}, ${`db-grandchild-${tag()}`}, ${child.id}::uuid, now())`;
-    expect(await rejectedConstraint(thirdLevel)).toBe("categories_parent_fkey");
 
     const selfParent = ctx.db.$executeRaw`UPDATE categories SET parent_id = id WHERE id = ${other.id}::uuid`;
     expect(await rejectedConstraint(selfParent)).toMatch(/^categories_(parent_fkey|not_own_parent_chk)$/);
@@ -278,8 +282,21 @@ describe("database guarantees (bypassing the application)", () => {
       WHERE id IN (${top.id}::uuid, ${other.id}::uuid)`;
     expect(await rejectedConstraint(cycle)).toBe("categories_parent_fkey");
 
-    const nestParent = ctx.db.$executeRaw`UPDATE categories SET parent_id = ${other.id}::uuid WHERE id = ${top.id}::uuid`;
-    expect(await rejectedConstraint(nestParent)).toBe("categories_parent_fkey");
+    // Missing parent row: foreign_key_violation (23503).
+    const thirdLevelError = await rejection(ctx.db.$executeRaw`
+      INSERT INTO categories (name, slug, parent_id, updated_at)
+      VALUES (${uniqueName("Db Grandchild")}, ${`db-grandchild-${tag()}`}, ${child.id}::uuid, now())`);
+    expect(postgresErrorInfo(thirdLevelError)?.sqlState).toBe("23503");
+    expect(isForeignKeyViolation(thirdLevelError, "categories_parent_fkey")).toBe(true);
+
+    // A still-referenced row under ON UPDATE/DELETE RESTRICT: restrict_violation (23001) on PostgreSQL 18.
+    const nestParent = await rejection(ctx.db.$executeRaw`UPDATE categories SET parent_id = ${other.id}::uuid WHERE id = ${top.id}::uuid`);
+    expect(postgresErrorInfo(nestParent)).toMatchObject({ sqlState: "23001", constraint: "categories_parent_fkey" });
+    expect(isForeignKeyViolation(nestParent, "categories_parent_fkey")).toBe(true);
+
+    const deleteParent = await rejection(ctx.db.$executeRaw`DELETE FROM categories WHERE id = ${top.id}::uuid`);
+    expect(postgresErrorInfo(deleteParent)).toMatchObject({ sqlState: "23001", constraint: "categories_parent_fkey" });
+    expect(isForeignKeyViolation(deleteParent, "categories_parent_fkey")).toBe(true);
 
     const unchanged = await ctx.db.category.findMany({ where: { id: { in: [top.id, other.id] } } });
     expect(unchanged.every((row) => row.parentId === null)).toBe(true);

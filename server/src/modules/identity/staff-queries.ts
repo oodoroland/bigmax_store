@@ -18,16 +18,16 @@ export interface StaffView {
 }
 
 export const staffSelect = {
-    id: true,
-    email: true,
-    name: true,
-    status: true,
-    mustChangePassword: true,
-    lockedUntil: true,
-    lastLoginAt: true,
-    createdAt: true,
-    version: true,
-    roles: { select: { role: true }, orderBy: { role: "asc" } },
+  id: true,
+  email: true,
+  name: true,
+  status: true,
+  mustChangePassword: true,
+  lockedUntil: true,
+  lastLoginAt: true,
+  createdAt: true,
+  version: true,
+  roles: { select: { role: true }, orderBy: { role: "asc" } },
 } satisfies Prisma.UserSelect;
 
 type StaffRow = Prisma.UserGetPayload<{ select: typeof staffSelect }>;
