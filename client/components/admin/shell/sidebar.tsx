@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NavGroup } from "@/components/admin/shell/nav-group";
 import { isActive, visibleNavItems } from "@/components/admin/shell/nav-items";
 import { buttonClassName } from "@/components/ui/button";
 
@@ -28,26 +29,28 @@ export function Sidebar({ permissions, onNavigate }: SidebarProps) {
       <nav aria-label="Admin" className="scrollbar-on-navy -mr-3 mt-8 min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1.5">
         {permissions ? (
           <ul className="space-y-1">
-            {visibleNavItems(permissions).map(({ label, icon: Icon, href }) => (
-              <li key={label}>
-                {href ? (
+            {visibleNavItems(permissions).map((item) => (
+              <li key={item.label}>
+                {item.children ? (
+                  <NavGroup item={item} pathname={pathname} onNavigate={onNavigate} />
+                ) : item.href ? (
                   <Link
-                    href={href}
+                    href={item.href}
                     onClick={onNavigate}
-                    aria-current={isActive(pathname, href) ? "page" : undefined}
+                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
                     className={
                       `${ITEM_CLASS} transition-colors focus-visible:outline-white ` +
                       "text-white/85 hover:bg-navy-elevated hover:text-white " +
                       "aria-[current=page]:bg-orange aria-[current=page]:font-semibold aria-[current=page]:text-navy"
                     }
                   >
-                    <Icon className="size-5 shrink-0" strokeWidth={1.75} />
-                    {label}
+                    <item.icon className="size-5 shrink-0" strokeWidth={1.75} />
+                    {item.label}
                   </Link>
                 ) : (
                   <span aria-disabled="true" className={`${ITEM_CLASS} text-white/50`}>
-                    <Icon className="size-5 shrink-0" strokeWidth={1.75} />
-                    {label}
+                    <item.icon className="size-5 shrink-0" strokeWidth={1.75} />
+                    {item.label}
                     <span className="ml-auto text-small">Soon</span>
                   </span>
                 )}

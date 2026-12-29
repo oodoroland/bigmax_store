@@ -26,6 +26,8 @@ export type ApiErrorCode =
 export interface FieldIssue {
   path: string;
   message: string;
+  /** A free alternative the server found, e.g. "smartphones-2" for a taken slug. */
+  suggestion?: string;
 }
 
 export class ApiError extends Error {
@@ -48,9 +50,10 @@ export class ApiError extends Error {
     return ["NETWORK_ERROR", "TIMEOUT", "SERVICE_UNAVAILABLE", "RATE_LIMITED"].includes(this.code);
   }
 
-  /** Field-level issues for form display, when the server returned them. */
+  /** Field-level issues for form display: invalid values, or values already taken. */
   get fieldIssues(): FieldIssue[] {
-    return this.code === "VALIDATION_FAILED" && Array.isArray(this.details) ? (this.details as FieldIssue[]) : [];
+    const hasFields = this.code === "VALIDATION_FAILED" || this.code === "ALREADY_EXISTS";
+    return hasFields && Array.isArray(this.details) ? (this.details as FieldIssue[]) : [];
   }
 }
 

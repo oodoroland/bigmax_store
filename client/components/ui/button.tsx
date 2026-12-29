@@ -1,12 +1,14 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-type ButtonVariant = "primary" | "secondary";
+type ButtonVariant = "primary" | "secondary" | "danger";
 type ButtonSize = "md" | "lg";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   // Orange is reserved for the main commercial/primary action (design guide). Navy text: 5.9:1.
   primary: "bg-orange text-navy hover:bg-orange-hover active:bg-orange-hover",
   secondary: "border border-line-strong bg-surface text-ink hover:bg-canvas active:bg-canvas",
+  // Confirms a permanent, destructive action (delete). White on danger: 4.6:1.
+  danger: "bg-danger text-white hover:bg-danger/90 active:bg-danger/90",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
