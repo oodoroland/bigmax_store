@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isForeignKeyViolation, postgresErrorInfo } from "../../src/infrastructure/database-errors.js";
+import { MAX_CATEGORIES } from "../../src/modules/catalog/category-tree.js";
 import { createTestContext, type TestContext } from "../helpers/test-app.js";
 import { seedStaff, signIn, type SignedIn } from "../helpers/identity.js";
 
@@ -7,8 +8,16 @@ const CATEGORIES = "/api/v1/admin/catalog/categories";
 let ctx: TestContext;
 let owner: SignedIn;
 
+// Categories are capped (MAX_CATEGORIES) and the test database persists, so start each run empty.
+// Nothing else references categories yet; audit rows keep only ids.
+async function deleteAllCategories(): Promise<void> {
+  await ctx.db.$executeRaw`DELETE FROM categories WHERE parent_id IS NOT NULL`;
+  await ctx.db.$executeRaw`DELETE FROM categories`;
+}
+
 beforeAll(async () => {
   ctx = await createTestContext();
+  await deleteAllCategories();
   owner = await signIn(ctx.app, (await seedStaff(ctx.db, { roles: ["OWNER"] })).email);
 });
 afterAll(async () => {
@@ -300,5 +309,25 @@ describe("database guarantees (bypassing the application)", () => {
 
     const unchanged = await ctx.db.category.findMany({ where: { id: { in: [top.id, other.id] } } });
     expect(unchanged.every((row) => row.parentId === null)).toBe(true);
+  });
+});
+
+describe("capacity", () => {
+  it(`refuses a new category once ${MAX_CATEGORIES} exist, archived included`, async () => {
+    const existing = await ctx.db.category.count();
+    const fill = MAX_CATEGORIES - existing;
+    const prefix = `cap-${tag()}`;
+    await ctx.db.$executeRaw`
+      INSERT INTO categories (name, slug, sort_order, archived_at, updated_at)
+      SELECT ${prefix} || '-' || n, ${prefix} || '-' || n, n, CASE WHEN n % 2 = 0 THEN now() END, now()
+      FROM generate_series(1, ${fill}::int) AS n`;
+    try {
+      const res = await post(owner, CATEGORIES, { name: uniqueName("One Too Many") });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("STATE_CONFLICT");
+    } finally {
+      await ctx.db.$executeRaw`DELETE FROM categories WHERE slug LIKE ${`${prefix}-%`}`;
+    }
+    expect((await post(owner, CATEGORIES, { name: uniqueName("Fits Again") })).status).toBe(201);
   });
 });

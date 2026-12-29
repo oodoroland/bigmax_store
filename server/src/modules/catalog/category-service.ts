@@ -8,6 +8,7 @@ import type { AuthContext } from "../identity/auth-context.js";
 import { getCategory, type CategoryView } from "./category-queries.js";
 import type { CreateCategoryInput, ReorderCategoriesInput, UpdateCategoryInput } from "./category-schemas.js";
 import {
+  assertCategoryCapacity,
   assertSlugAvailable,
   assertValidParent,
   assertVersion,
@@ -64,7 +65,7 @@ export async function createCategory(
   const id = await withCategoryConstraints(() =>
     db.$transaction(async (tx) => {
       await lockCategoryTree(tx);
-    
+      await assertCategoryCapacity(tx);
       if (input.parentId) await assertValidParent(tx, input.parentId, null);
 
       let slug: string;

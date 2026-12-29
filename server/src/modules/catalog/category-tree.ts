@@ -7,6 +7,22 @@ type Tx = Prisma.TransactionClient;
 /** Two levels: top-level categories and their subcategories (ADR-017 §2.1). */
 export const MAX_CATEGORY_DEPTH = 2;
 
+/**
+ * Ceiling on categories, archived included. The admin and storefront load the whole tree in one
+ * request (no pagination), which is only sound while the table stays small; this keeps it so.
+ */
+export const MAX_CATEGORIES = 500;
+
+/** Call under the tree lock, so concurrent creates cannot both pass at the limit. */
+export async function assertCategoryCapacity(tx: Tx): Promise<void> {
+  if ((await tx.category.count()) >= MAX_CATEGORIES) {
+    throw new AppError(
+      "STATE_CONFLICT",
+      `The store can have at most ${MAX_CATEGORIES} categories, archived included. Delete unused ones first.`,
+    );
+  }
+}
+
 export interface LockedCategory {
   id: string;
   parentId: string | null;
