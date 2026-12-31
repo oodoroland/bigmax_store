@@ -139,3 +139,20 @@ model Category {
   @@index([parentId], map: "categories_parent_idx")
   @@map("categories")
 }
+
+/// Manufacturer brands (ADR-017 §2.3). Flat list in display order; names unique case-insensitively
+/// (brands_name_uq, archived included). Logo arrives with media storage (1.3).
+model Brand {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name        String
+  slug        String    @unique(map: "brands_slug_uq")
+  description String?
+  isVisible   Boolean   @default(true) @map("is_visible")
+  sortOrder   Int       @default(0) @map("sort_order")
+  version     Int       @default(1)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("brands")
+}

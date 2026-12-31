@@ -12,6 +12,7 @@ import {
 import { noStore } from "../../middleware/origin-guard.js";
 import { createRateLimiter } from "../../middleware/rate-limit.js";
 import { authRoutes } from "./auth-routes.js";
+import { brandRoutes } from "./brand-routes.js";
 import { categoryRoutes } from "./category-routes.js";
 import { meRoutes } from "./me-routes.js";
 import { staffRoutes } from "./staff-routes.js";
@@ -46,6 +47,7 @@ export function adminRoutes(deps: AdminDeps): Router {
   router.use(requireCurrentPassword);
   router.use("/staff", requirePermission(deps, "staff.manage"), staffRoutes(deps));
   router.use("/catalog/categories", categoryRoutes(deps));
+  router.use("/catalog/brands", brandRoutes(deps));
 
   return router;
 }

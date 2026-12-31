@@ -2,11 +2,9 @@ import { Router } from "express";
 import { parseInput } from "../../../shared/validation.js";
 import { requestContext } from "../../../shared/request-context.js";
 import { requireAuth } from "../../../modules/identity/auth-context.js";
+import { deleteQuerySchema, listQuerySchema, versionBodySchema } from "../../../modules/catalog/catalog-fields.js";
 import {
-  categoryDeleteQuerySchema,
-  categoryVersionSchema,
   createCategorySchema,
-  listCategoriesQuerySchema,
   reorderCategoriesSchema,
   updateCategorySchema,
 } from "../../../modules/catalog/category-schemas.js";
@@ -30,7 +28,7 @@ export function categoryRoutes(deps: AuthMiddlewareDeps): Router {
   const canWrite = requirePermission(deps, "catalog.write");
 
   router.get("/", canRead, async (req, res) => {
-    const query = parseInput(listCategoriesQuerySchema, req.query);
+    const query = parseInput(listQuerySchema, req.query);
     res.json(await listCategories(db, query));
   });
 
@@ -57,19 +55,19 @@ export function categoryRoutes(deps: AuthMiddlewareDeps): Router {
 
   router.post("/:id/archive", canWrite, async (req, res) => {
     const id = idParam(req.params.id, "Category");
-    const { expectedVersion } = parseInput(categoryVersionSchema, req.body);
+    const { expectedVersion } = parseInput(versionBodySchema, req.body);
     res.json(await archiveCategory(db, requireAuth(req), id, expectedVersion, requestContext(req)));
   });
 
   router.post("/:id/restore", canWrite, async (req, res) => {
     const id = idParam(req.params.id, "Category");
-    const { expectedVersion } = parseInput(categoryVersionSchema, req.body);
+    const { expectedVersion } = parseInput(versionBodySchema, req.body);
     res.json(await restoreCategory(db, requireAuth(req), id, expectedVersion, requestContext(req)));
   });
 
   router.delete("/:id", canWrite, async (req, res) => {
     const id = idParam(req.params.id, "Category");
-    const { expectedVersion } = parseInput(categoryDeleteQuerySchema, req.query);
+    const { expectedVersion } = parseInput(deleteQuerySchema, req.query);
     await deleteCategory(db, requireAuth(req), id, expectedVersion, requestContext(req));
     res.status(204).end();
   });
