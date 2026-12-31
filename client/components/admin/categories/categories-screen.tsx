@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import dynamic from "next/dynamic";
-import { CategoriesSkeleton } from "@/components/admin/categories/categories-skeleton";
+import { ListSkeleton } from "@/components/admin/catalog/list-skeleton";
 import { CategoryActionDialog } from "@/components/admin/categories/category-action-dialog";
 import { CategoryDrawer } from "@/components/admin/categories/category-drawer";
 import { CategoryListBody } from "@/components/admin/categories/category-list-body";
@@ -22,7 +22,7 @@ import { useCategories } from "@/lib/catalog/use-categories";
 // Reorder mode carries the drag-and-drop library: load it only when staff open it.
 const CategoryReorder = dynamic(
   () => import("@/components/admin/categories/category-reorder").then((module) => module.CategoryReorder),
-  { loading: () => <CategoriesSkeleton /> },
+  { loading: () => <ListSkeleton label="Loading categories…" /> },
 );
 
 type View = "active" | "archived";

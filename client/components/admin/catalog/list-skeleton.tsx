@@ -2,11 +2,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const ROWS = 6;
 
-/** Placeholder sized like the real table rows (tablet/desktop) and cards (phone). */
-export function CategoriesSkeleton() {
+/** Placeholder sized like catalog list rows (tablet/desktop) and cards (phone). */
+export function ListSkeleton({ label }: { label: string }) {
   return (
     <div role="status" className="animate-reveal">
-      <span className="sr-only">Loading categories…</span>
+      <span className="sr-only">{label}</span>
 
       <div className="hidden overflow-hidden rounded-xl border border-line bg-surface md:block">
         <div className="h-11 border-b border-line bg-canvas" />

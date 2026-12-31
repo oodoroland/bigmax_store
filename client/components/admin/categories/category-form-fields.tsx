@@ -1,16 +1,10 @@
-import { ChevronRightIcon } from "@/components/icons";
+import { SlugSection } from "@/components/admin/catalog/slug-section";
 import { SelectField, type SelectOption } from "@/components/ui/select-field";
 import { SwitchField } from "@/components/ui/switch-field";
 import { TextField } from "@/components/ui/text-field";
 import { TextareaField } from "@/components/ui/textarea-field";
-import {
-  DESCRIPTION_MAX_LENGTH,
-  NAME_MAX_LENGTH,
-  type CategoryField,
-  type CategoryFormErrors,
-  type CategoryFormValues,
-} from "@/lib/catalog/category-form";
-import { slugify, SLUG_MAX_LENGTH } from "@/lib/catalog/slug";
+import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/catalog/catalog-form";
+import type { CategoryField, CategoryFormErrors, CategoryFormValues } from "@/lib/catalog/category-form";
 
 interface CategoryFormFieldsProps {
   values: CategoryFormValues;
@@ -28,7 +22,6 @@ interface CategoryFormFieldsProps {
 
 export function CategoryFormFields(props: CategoryFormFieldsProps) {
   const { values, errors, onChange, parentOptions, parentLocked, editing, showAdvanced, onToggleAdvanced, slugSuggestion } = props;
-  const generatedSlug = slugify(values.name);
 
   return (
     <>
@@ -79,45 +72,18 @@ export function CategoryFormFields(props: CategoryFormFieldsProps) {
         onChange={(checked) => onChange("isVisible", checked)}
       />
 
-      <details
+      <SlugSection
+        id="category-slug"
+        entity="category"
+        value={values.slug}
+        name={values.name}
+        error={errors.slug}
+        onChange={(slug) => onChange("slug", slug)}
+        editing={editing}
         open={showAdvanced}
-        onToggle={(event) => onToggleAdvanced(event.currentTarget.open)}
-        className="group border-t border-line pt-2"
-      >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-label text-ink [&::-webkit-details-marker]:hidden">
-          Advanced
-          <ChevronRightIcon className="size-5 text-ink-muted transition-transform group-open:rotate-90" />
-        </summary>
-        <div className="pt-2">
-          <TextField
-            id="category-slug"
-            name="slug"
-            label="Slug"
-            value={values.slug}
-            onChange={(event) => onChange("slug", event.target.value)}
-            error={errors.slug}
-            maxLength={SLUG_MAX_LENGTH}
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={editing ? undefined : generatedSlug || "generated-from-name"}
-            hint={
-              editing
-                ? "Part of this category's web address. Changing it breaks existing links to the old address."
-                : "Part of this category's web address. Leave blank to generate it from the name."
-            }
-          />
-          {slugSuggestion ? (
-            <button
-              type="button"
-              onClick={() => onChange("slug", slugSuggestion)}
-              className="mt-1 min-h-11 text-body-sm font-semibold text-navy underline underline-offset-2"
-            >
-              Use “{slugSuggestion}” instead
-            </button>
-          ) : null}
-        </div>
-      </details>
+        onToggle={onToggleAdvanced}
+        suggestion={slugSuggestion}
+      />
     </>
   );
 }

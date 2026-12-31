@@ -3,7 +3,13 @@ import type { DragEndEvent, Modifier } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { ChevronDownIcon, GripIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
-import type { Category } from "@/lib/api/categories";
+
+/** What a reorderable row needs (categories, brands). */
+export interface ReorderItem {
+  id: string;
+  name: string;
+  isVisible: boolean;
+}
 
 const MOVE_BUTTON =
   "flex size-11 shrink-0 items-center justify-center rounded-lg border border-line text-ink hover:bg-canvas " +
@@ -21,18 +27,20 @@ const SILENT = {
   screenReaderInstructions: { draggable: "" },
 };
 
-interface CategoryReorderListProps {
-  rows: readonly Category[];
+interface ReorderListProps {
+  /** Unique per page: dnd-kit uses it for its accessibility element ids. */
+  id: string;
+  rows: readonly ReorderItem[];
   onMove: (index: number, delta: -1 | 1) => void;
   onPlace: (from: number, to: number) => void;
   disabled: boolean;
 }
 
-/** One sibling list in its pending order: drag by the handle, or use the move up / move down buttons. */
-export function CategoryReorderList({ rows, onMove, onPlace, disabled }: CategoryReorderListProps) {
+/** One list in its pending order: drag by the handle, or use the move up / move down buttons. */
+export function ReorderList({ id, rows, onMove, onPlace, disabled }: ReorderListProps) {
   // A few pixels of travel before a drag starts, so a tap on the handle is not a drag.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
-  const ids = rows.map((category) => category.id);
+  const ids = rows.map((row) => row.id);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -41,7 +49,7 @@ export function CategoryReorderList({ rows, onMove, onPlace, disabled }: Categor
 
   return (
     <DndContext
-      id="category-reorder"
+      id={id}
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={[verticalOnly]}
@@ -50,8 +58,8 @@ export function CategoryReorderList({ rows, onMove, onPlace, disabled }: Categor
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={disabled}>
         <ol className="divide-y divide-line">
-          {rows.map((category, index) => (
-            <ReorderRow key={category.id} category={category} index={index} count={rows.length} onMove={onMove} disabled={disabled} />
+          {rows.map((item, index) => (
+            <ReorderRow key={item.id} item={item} index={index} count={rows.length} onMove={onMove} disabled={disabled} />
           ))}
         </ol>
       </SortableContext>
@@ -60,15 +68,15 @@ export function CategoryReorderList({ rows, onMove, onPlace, disabled }: Categor
 }
 
 interface ReorderRowProps {
-  category: Category;
+  item: ReorderItem;
   index: number;
   count: number;
   onMove: (index: number, delta: -1 | 1) => void;
   disabled: boolean;
 }
 
-function ReorderRow({ category, index, count, onMove, disabled }: ReorderRowProps) {
-  const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: category.id });
+function ReorderRow({ item, index, count, onMove, disabled }: ReorderRowProps) {
+  const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: item.id });
   const style = { transform: transform ? `translate3d(0, ${Math.round(transform.y)}px, 0)` : undefined, transition };
 
   return (
@@ -91,25 +99,25 @@ function ReorderRow({ category, index, count, onMove, disabled }: ReorderRowProp
         {index + 1}
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 pl-1">
-        <span className="min-w-0 truncate text-body-sm font-semibold text-ink">{category.name}</span>
-        {category.isVisible ? null : <Badge tone="neutral">Hidden</Badge>}
+        <span className="min-w-0 truncate text-body-sm font-semibold text-ink">{item.name}</span>
+        {item.isVisible ? null : <Badge tone="neutral">Hidden</Badge>}
       </div>
       <button
         type="button"
-        id={`reorder-up-${category.id}`}
+        id={`reorder-up-${item.id}`}
         onClick={() => onMove(index, -1)}
         disabled={disabled || index === 0}
-        aria-label={`Move ${category.name} up`}
+        aria-label={`Move ${item.name} up`}
         className={MOVE_BUTTON}
       >
         <ChevronDownIcon className="size-5 rotate-180" />
       </button>
       <button
         type="button"
-        id={`reorder-down-${category.id}`}
+        id={`reorder-down-${item.id}`}
         onClick={() => onMove(index, 1)}
         disabled={disabled || index === count - 1}
-        aria-label={`Move ${category.name} down`}
+        aria-label={`Move ${item.name} down`}
         className={MOVE_BUTTON}
       >
         <ChevronDownIcon className="size-5" />

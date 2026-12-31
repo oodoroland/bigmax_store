@@ -1,9 +1,10 @@
 import { ChevronRightIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { RowMenu } from "@/components/ui/row-menu";
-import { CategoryImage } from "@/components/admin/categories/category-image";
-import { CategoryName } from "@/components/admin/categories/category-name";
-import { CategoryStatus, categoryMeta } from "@/components/admin/categories/category-status";
+import { Thumbnail } from "@/components/ui/thumbnail";
+import { EditableName } from "@/components/admin/catalog/editable-name";
+import { VisibilityStatus } from "@/components/admin/catalog/visibility-status";
+import { categoryMeta } from "@/components/admin/categories/category-meta";
 import type { CategoryListProps } from "@/components/admin/categories/category-list-props";
 
 const CELL = "px-4 py-3 align-middle";
@@ -65,9 +66,9 @@ export function CategoryTable({ nodes, isExpanded, onToggle, showChildCount, onE
                     ) : (
                       <span aria-hidden="true" className="-ml-2 size-11 shrink-0" />
                     )}
-                    <CategoryImage className="size-10" />
+                    <Thumbnail className="size-10" />
                     <div className="min-w-0">
-                      <CategoryName category={category} onEdit={onEdit} className="truncate text-body-sm font-semibold text-ink" />
+                      <EditableName item={category} onEdit={onEdit} className="truncate text-body-sm font-semibold text-ink" />
                       {meta ? <p className="truncate text-small text-ink-muted">{meta}</p> : null}
                     </div>
                   </div>
@@ -78,7 +79,7 @@ export function CategoryTable({ nodes, isExpanded, onToggle, showChildCount, onE
                 </td>
                 <td className={SLUG_CELL}>{category.slug}</td>
                 <td className={CELL}>
-                  <CategoryStatus category={category} />
+                  <VisibilityStatus item={category} />
                 </td>
                 {menuFor ? (
                   <td className="py-1 pr-2 text-right">
@@ -91,9 +92,9 @@ export function CategoryTable({ nodes, isExpanded, onToggle, showChildCount, onE
                     <tr key={child.id} className="bg-canvas/50">
                       <td className={`${CELL} pl-17`}>
                         <div className="flex items-center gap-2">
-                          <CategoryImage className="size-10" />
+                          <Thumbnail className="size-10" />
                           <div className="min-w-0">
-                            <CategoryName category={child} onEdit={onEdit} className="truncate text-body-sm font-medium text-ink" />
+                            <EditableName item={child} onEdit={onEdit} className="truncate text-body-sm font-medium text-ink" />
                           </div>
                         </div>
                       </td>
@@ -102,7 +103,7 @@ export function CategoryTable({ nodes, isExpanded, onToggle, showChildCount, onE
                       </td>
                       <td className={SLUG_CELL}>{child.slug}</td>
                       <td className={CELL}>
-                        <CategoryStatus category={child} parentHidden={!category.isVisible} />
+                        <VisibilityStatus item={child} parentHidden={!category.isVisible} />
                       </td>
                       {menuFor ? (
                         <td className="py-1 pr-2 text-right">

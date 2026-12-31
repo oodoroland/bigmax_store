@@ -1,8 +1,9 @@
 import { ChevronRightIcon } from "@/components/icons";
 import { RowMenu } from "@/components/ui/row-menu";
-import { CategoryImage } from "@/components/admin/categories/category-image";
-import { CategoryName } from "@/components/admin/categories/category-name";
-import { CategoryStatus, categoryMeta } from "@/components/admin/categories/category-status";
+import { Thumbnail } from "@/components/ui/thumbnail";
+import { EditableName } from "@/components/admin/catalog/editable-name";
+import { VisibilityStatus } from "@/components/admin/catalog/visibility-status";
+import { categoryMeta } from "@/components/admin/categories/category-meta";
 import type { CategoryListProps } from "@/components/admin/categories/category-list-props";
 
 /** Phones: one card per top-level category, its subcategories listed inside when expanded. */
@@ -15,13 +16,13 @@ export function CategoryCards({ nodes, isExpanded, onToggle, showChildCount, onE
         return (
           <li key={category.id} className="rounded-xl border border-line bg-surface">
             <div className="flex items-start gap-3 p-4">
-              <CategoryImage className="size-11" />
+              <Thumbnail className="size-11" />
               <div className="min-w-0 flex-1">
-                <CategoryName category={category} onEdit={onEdit} className="text-body-sm font-semibold break-words text-ink" />
+                <EditableName item={category} onEdit={onEdit} className="text-body-sm font-semibold break-words text-ink" />
                 <p className="mt-0.5 truncate text-small text-ink-muted">{category.slug}</p>
                 {meta ? <p className="text-small text-ink-muted">{meta}</p> : null}
                 <div className="mt-2">
-                  <CategoryStatus category={category} />
+                  <VisibilityStatus item={category} />
                 </div>
               </div>
               <div className="-mt-1 -mr-2 flex">
@@ -44,12 +45,12 @@ export function CategoryCards({ nodes, isExpanded, onToggle, showChildCount, onE
               <ul className="divide-y divide-line border-t border-line">
                 {children.map((child) => (
                   <li key={child.id} className="flex items-center gap-3 py-3 pr-4 pl-8">
-                    <CategoryImage className="size-10" />
+                    <Thumbnail className="size-10" />
                     <div className="min-w-0 flex-1">
-                      <CategoryName category={child} onEdit={onEdit} className="text-body-sm font-medium break-words text-ink" />
+                      <EditableName item={child} onEdit={onEdit} className="text-body-sm font-medium break-words text-ink" />
                       <p className="truncate text-small text-ink-muted">{child.slug}</p>
                     </div>
-                    <CategoryStatus category={child} parentHidden={!category.isVisible} />
+                    <VisibilityStatus item={child} parentHidden={!category.isVisible} />
                     {menuFor ? (
                       <div className="-my-2 -mr-2">
                         <RowMenu label={`Actions for ${child.name}`} items={menuFor(child)} />

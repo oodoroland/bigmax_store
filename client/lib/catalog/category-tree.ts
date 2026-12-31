@@ -1,4 +1,5 @@
 import type { Category } from "@/lib/api/categories";
+import { matchesNameOrSlug, normalizeSearch } from "@/lib/catalog/search";
 
 export interface CategoryNode {
   category: Category;
@@ -33,19 +34,15 @@ export function buildCategoryTree(items: readonly Category[], knownNames: Readon
     }));
 }
 
-/** Lowercase without accents, so "cafe" finds "Café". */
-function normalize(text: string): string {
-  return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim();
-}
 
 /**
  * Keeps categories whose name or slug contains the query. A matching parent keeps all its
  * subcategories; otherwise a parent stays only to show its matching subcategories.
  */
 export function filterCategoryTree(nodes: readonly CategoryNode[], query: string): CategoryNode[] {
-  const needle = normalize(query);
+  const needle = normalizeSearch(query);
   if (!needle) return [...nodes];
-  const matches = (category: Category) => normalize(category.name).includes(needle) || category.slug.includes(needle);
+  const matches = (category: Category) => matchesNameOrSlug(category, needle);
   const result: CategoryNode[] = [];
   for (const node of nodes) {
     if (matches(node.category)) {

@@ -2,7 +2,7 @@
 
 import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { CategoriesSkeleton } from "@/components/admin/categories/categories-skeleton";
+import { ListSkeleton } from "@/components/admin/catalog/list-skeleton";
 import { CategoryCards } from "@/components/admin/categories/category-cards";
 import type { CategoryListProps } from "@/components/admin/categories/category-list-props";
 import { CategoryTable } from "@/components/admin/categories/category-table";
@@ -33,7 +33,7 @@ export function CategoryListBody(props: CategoryListBodyProps) {
     return query.isError ? (
       <LoadError error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
     ) : (
-      <CategoriesSkeleton />
+      <ListSkeleton label="Loading categories…" />
     );
   }
   if (nodes.length === 0) {

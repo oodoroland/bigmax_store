@@ -43,7 +43,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     children: [
       { label: "All Products" },
       { label: "Categories", href: "/admin/catalog/categories" },
-      { label: "Brands" },
+      { label: "Brands", href: "/admin/catalog/brands" },
       { label: "Attributes" },
     ],
   },

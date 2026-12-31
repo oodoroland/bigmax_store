@@ -47,6 +47,7 @@ export async function listBrands(db: Database, options: { archived: boolean }): 
     select: brandSelect,
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
   });
+
   return { items: rows.map(toBrandView) };
 }
 
