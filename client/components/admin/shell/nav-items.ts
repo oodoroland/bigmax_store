@@ -14,13 +14,18 @@ import {
   SettingsIcon,
 } from "@/components/admin/shell/nav-icons";
 
-export interface NavItem {
+export interface NavLink {
   label: string;
-  icon: ComponentType<IconProps>;
   /** Absent until the section is built: shown as "Soon" and not clickable. */
   href?: Route;
   /** Shown if the user has any of these permissions; absent = every signed-in staff member. */
   anyOf?: readonly string[];
+}
+
+export interface NavItem extends NavLink {
+  icon: ComponentType<IconProps>;
+  /** A section with pages of its own: rendered as an expandable group instead of a link. */
+  children?: readonly NavLink[];
 }
 
 /**
@@ -31,7 +36,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Dashboard", icon: HomeIcon, href: "/admin" },
   { label: "Orders", icon: OrdersIcon, anyOf: ["orders.create_manual", "payments.verify", "fulfillment.execute"] },
   { label: "Payments", icon: PaymentsIcon, anyOf: ["payments.verify"] },
-  { label: "Products", icon: ProductsIcon, anyOf: ["catalog.read"] },
+  {
+    label: "Products",
+    icon: ProductsIcon,
+    anyOf: ["catalog.read"],
+    children: [
+      { label: "All Products" },
+      { label: "Categories", href: "/admin/catalog/categories" },
+      { label: "Brands", href: "/admin/catalog/brands" },
+      { label: "Attributes" },
+    ],
+  },
   { label: "Inventory", icon: InventoryIcon, anyOf: ["inventory.adjust"] },
   { label: "Customers", icon: CustomersIcon, anyOf: ["orders.create_manual", "payments.verify", "fulfillment.execute"] },
   { label: "Delivery & Pickup", icon: DeliveryIcon, anyOf: ["fulfillment.execute"] },
@@ -40,8 +55,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Settings", icon: SettingsIcon, anyOf: ["settings.manage", "staff.manage"] },
 ];
 
+function allowed(link: NavLink, permissions: readonly string[]): boolean {
+  return !link.anyOf || link.anyOf.some((permission) => permissions.includes(permission));
+}
+
 export function visibleNavItems(permissions: readonly string[]): NavItem[] {
-  return NAV_ITEMS.filter((item) => !item.anyOf || item.anyOf.some((p) => permissions.includes(p)));
+  return NAV_ITEMS.filter((item) => allowed(item, permissions)).map((item) =>
+    item.children ? { ...item, children: item.children.filter((child) => allowed(child, permissions)) } : item,
+  );
 }
 
 /** Dashboard matches exactly; sections also match their sub-pages. */

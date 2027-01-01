@@ -7,7 +7,23 @@ type Tx = Prisma.TransactionClient;
 /** Two levels: top-level categories and their subcategories (ADR-017 §2.1). */
 export const MAX_CATEGORY_DEPTH = 2;
 
-export interface LockedCategory {
+/**
+ * Ceiling on categories, archived included. The admin and storefront load the whole tree in one
+ * request (no pagination), which is only sound while the table stays small; this keeps it so.
+ */
+export const MAX_CATEGORIES = 500;
+
+/** Call under the tree lock, so concurrent creates cannot both pass at the limit. */
+export async function assertCategoryCapacity(tx: Tx): Promise<void> {
+  if ((await tx.category.count()) >= MAX_CATEGORIES) {
+    throw new AppError(
+      "STATE_CONFLICT",
+      `The store can have at most ${MAX_CATEGORIES} categories, archived included. Delete unused ones first.`,
+    );
+  }
+}
+
+export interface CategoryRecord {
   id: string;
   parentId: string | null;
   name: string;
@@ -27,7 +43,11 @@ export async function lockCategoryTree(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('catalog.categories', 0))`;
 }
 
-export async function findCategoryForUpdate(tx: Tx, id: string): Promise<LockedCategory> {
+/**
+ * Plain read, no row lock. Call it only while holding lockCategoryTree: that lock serializes every
+ * category write, so the version check and the write that follows see the same row.
+ */
+export async function findCategory(tx: Tx, id: string): Promise<CategoryRecord> {
   const row = await tx.category.findUnique({
     where: { id },
     select: {
@@ -45,7 +65,7 @@ export async function findCategoryForUpdate(tx: Tx, id: string): Promise<LockedC
   return row;
 }
 
-export function assertVersion(category: LockedCategory, expectedVersion: number): void {
+export function assertVersion(category: CategoryRecord, expectedVersion: number): void {
   if (category.version !== expectedVersion) {
     throw new AppError("VERSION_CONFLICT", "This category was changed by someone else. Reload and try again.", {
       currentVersion: category.version,

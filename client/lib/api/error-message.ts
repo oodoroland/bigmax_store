@@ -1,6 +1,10 @@
 import { isApiError, type ApiErrorCode } from "@/lib/api/errors";
 
-/** Staff-facing wording per error code. Server messages are not shown verbatim. */
+/**
+ * Staff-facing wording per error code. Server messages are not shown verbatim, except for
+ * STATE_CONFLICT: the server writes those for staff to explain which rule blocked the change
+ * ("Archive or move its subcategories first."), and no generic wording could.
+ */
 const MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   INVALID_CREDENTIALS: "The email or password is incorrect. Check them and try again.",
   RATE_LIMITED: "Too many attempts. Wait a few minutes, then try again.",
@@ -11,6 +15,9 @@ const MESSAGES: Partial<Record<ApiErrorCode, string>> = {
   TIMEOUT: "The request took too long. Try again.",
   SERVICE_UNAVAILABLE: "BigMax is temporarily unavailable. Try again shortly.",
   VALIDATION_FAILED: "Some fields need attention.",
+  ALREADY_EXISTS: "Some fields need attention.",
+  VERSION_CONFLICT: "Someone else changed this while you were editing.",
+  NOT_FOUND: "This no longer exists. It may have been deleted.",
 };
 
 const FALLBACK = "Something went wrong. Try again.";
@@ -29,7 +36,8 @@ export function toDisplayError(error: unknown, overrides: Partial<Record<ApiErro
   const fields: Record<string, string> = {};
   for (const issue of error.fieldIssues) fields[issue.path] ??= issue.message;
 
-  const message = overrides[error.code] ?? MESSAGES[error.code] ?? FALLBACK;
-  const expected = error.code in MESSAGES || error.code in overrides;
+  const serverWorded = error.code === "STATE_CONFLICT" ? error.message : undefined;
+  const message = overrides[error.code] ?? serverWorded ?? MESSAGES[error.code] ?? FALLBACK;
+  const expected = error.code in MESSAGES || error.code in overrides || serverWorded !== undefined;
   return { message, requestId: expected ? null : error.requestId, fields };
 }
