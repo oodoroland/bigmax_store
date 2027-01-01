@@ -22,6 +22,7 @@ import {
 import { useSaveBrand } from "@/lib/catalog/brand-mutations";
 import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/catalog/catalog-form";
 import { useBrands } from "@/lib/catalog/use-brands";
+import { useLoadLatest } from "@/lib/catalog/use-load-latest";
 import { useCatalogFormErrors } from "@/lib/catalog/use-catalog-form-errors";
 
 /** Element ids, in form order (the first invalid one gets focus). */
@@ -70,14 +71,13 @@ export function BrandDrawer({ brand, onClose, onSaved }: BrandDrawerProps) {
   };
 
   // Discards this form's changes and continues from what is saved now.
-  const loadLatest = () => {
-    const latest = active.data?.find((item) => item.id === base?.id);
-    if (!latest) return form.showFormError("This brand was archived or deleted. Close this panel to see the current list.");
-    setBase(latest);
-    setValues(initialBrandValues(latest));
+  const latest = useLoadLatest(active.refetch, base?.id, (fresh) => {
+    if (!fresh) return form.showFormError("This brand was archived or deleted. Close this panel to see the current list.");
+    setBase(fresh);
+    setValues(initialBrandValues(fresh));
     form.clearAll();
     save.reset();
-  };
+  });
 
   return (
     <Drawer
@@ -87,8 +87,15 @@ export function BrandDrawer({ brand, onClose, onSaved }: BrandDrawerProps) {
       closeDisabled={save.isPending}
     >
       <form noValidate onSubmit={submit} className={drawerFormClassName}>
-        <div className={drawerBodyClassName}>
-          <FormErrorAlert error={form.formError} conflict={form.conflict} onLoadLatest={loadLatest} loadingLatest={active.isFetching} />
+        {/* Disabled while saving: a successful save closes the drawer, so later edits would be lost. */}
+        <fieldset disabled={busy} className={drawerBodyClassName}>
+          <FormErrorAlert
+            error={form.formError}
+            conflict={form.conflict}
+            onLoadLatest={latest.load}
+            loadingLatest={latest.loading}
+            loadLatestFailed={latest.failed}
+          />
 
           {/* Logo upload arrives with media storage (1.3). */}
           <div className="flex items-center gap-4">
@@ -142,7 +149,7 @@ export function BrandDrawer({ brand, onClose, onSaved }: BrandDrawerProps) {
             onToggle={form.setShowAdvanced}
             suggestion={form.slugSuggestion}
           />
-        </div>
+        </fieldset>
         <div className={drawerFooterClassName}>
           <Button variant="secondary" onClick={onClose} disabled={save.isPending}>
             Cancel

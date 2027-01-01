@@ -26,7 +26,7 @@ interface ConfirmDialogProps {
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const { title, children, confirmLabel, pendingLabel, tone = "primary", pending, error, onConfirm, onClose } = props;
-  const dialogRef = useModalDialog();
+  const dialogRef = useModalDialog(!pending, onClose);
   const titleId = useId();
   const descriptionId = useId();
 

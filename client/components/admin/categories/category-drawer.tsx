@@ -18,6 +18,7 @@ import {
 import { useSaveCategory } from "@/lib/catalog/category-mutations";
 import { useCatalogFormErrors } from "@/lib/catalog/use-catalog-form-errors";
 import { useCategories } from "@/lib/catalog/use-categories";
+import { useLoadLatest } from "@/lib/catalog/use-load-latest";
 
 /** Element ids, in form order (the first invalid one gets focus). */
 const FIELD_IDS: Record<CategoryField, string> = {
@@ -73,17 +74,13 @@ export function CategoryDrawer({ category, topLevel, onClose, onSaved }: Categor
   };
 
   // Discards this form's changes and continues from what is saved now.
-  const loadLatest = () => {
-    const latest = active.data?.find((item) => item.id === base?.id);
-    if (!latest) {
-      form.showFormError("This category was archived or deleted. Close this panel to see the current list.");
-      return;
-    }
-    setBase(latest);
-    setValues(initialValues(latest));
+  const latest = useLoadLatest(active.refetch, base?.id, (fresh) => {
+    if (!fresh) return form.showFormError("This category was archived or deleted. Close this panel to see the current list.");
+    setBase(fresh);
+    setValues(initialValues(fresh));
     form.clearAll();
     save.reset();
-  };
+  });
 
   const parentOptions = [
     { value: "", label: "None (top-level category)" },
@@ -100,12 +97,14 @@ export function CategoryDrawer({ category, topLevel, onClose, onSaved }: Categor
       closeDisabled={save.isPending}
     >
       <form noValidate onSubmit={submit} className={drawerFormClassName}>
-        <div className={drawerBodyClassName}>
+        {/* Disabled while saving: a successful save closes the drawer, so later edits would be lost. */}
+        <fieldset disabled={busy} className={drawerBodyClassName}>
           <FormErrorAlert
             error={form.formError}
             conflict={form.conflict}
-            onLoadLatest={loadLatest}
-            loadingLatest={active.isFetching}
+            onLoadLatest={latest.load}
+            loadingLatest={latest.loading}
+            loadLatestFailed={latest.failed}
           />
           <CategoryFormFields
             values={values}
@@ -118,7 +117,7 @@ export function CategoryDrawer({ category, topLevel, onClose, onSaved }: Categor
             onToggleAdvanced={form.setShowAdvanced}
             slugSuggestion={form.slugSuggestion}
           />
-        </div>
+        </fieldset>
         <div className={drawerFooterClassName}>
           <Button variant="secondary" onClick={onClose} disabled={save.isPending}>
             Cancel

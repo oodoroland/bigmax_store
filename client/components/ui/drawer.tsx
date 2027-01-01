@@ -6,7 +6,8 @@ import { useModalDialog } from "@/components/ui/use-modal-dialog";
 
 /** Layout for a form inside the drawer: a scrolling body above a fixed footer. */
 export const drawerFormClassName = "flex min-h-0 flex-1 flex-col";
-export const drawerBodyClassName = "flex-1 space-y-5 overflow-y-auto px-5 py-5 md:px-6";
+/** Use on a `<fieldset disabled={busy}>` so edits can't be made while a save is in flight (min-w-0: fieldsets default to min-content width). */
+export const drawerBodyClassName = "min-w-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 md:px-6";
 export const drawerFooterClassName = "flex gap-3 border-t border-line bg-surface px-5 py-4 md:px-6 [&>*]:flex-1";
 
 interface DrawerProps {
@@ -26,7 +27,7 @@ interface DrawerProps {
  * it and focus return to the button that opened it (see useModalDialog for initial focus).
  */
 export function Drawer({ title, onClose, dismissible, closeDisabled = false, children }: DrawerProps) {
-  const dialogRef = useModalDialog();
+  const dialogRef = useModalDialog(dismissible, onClose);
   const titleId = useId();
 
   return (
