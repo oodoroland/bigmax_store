@@ -23,7 +23,7 @@ export async function assertCategoryCapacity(tx: Tx): Promise<void> {
   }
 }
 
-export interface LockedCategory {
+export interface CategoryRecord {
   id: string;
   parentId: string | null;
   name: string;
@@ -43,7 +43,11 @@ export async function lockCategoryTree(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('catalog.categories', 0))`;
 }
 
-export async function findCategoryForUpdate(tx: Tx, id: string): Promise<LockedCategory> {
+/**
+ * Plain read, no row lock. Call it only while holding lockCategoryTree: that lock serializes every
+ * category write, so the version check and the write that follows see the same row.
+ */
+export async function findCategory(tx: Tx, id: string): Promise<CategoryRecord> {
   const row = await tx.category.findUnique({
     where: { id },
     select: {
@@ -61,7 +65,7 @@ export async function findCategoryForUpdate(tx: Tx, id: string): Promise<LockedC
   return row;
 }
 
-export function assertVersion(category: LockedCategory, expectedVersion: number): void {
+export function assertVersion(category: CategoryRecord, expectedVersion: number): void {
   if (category.version !== expectedVersion) {
     throw new AppError("VERSION_CONFLICT", "This category was changed by someone else. Reload and try again.", {
       currentVersion: category.version,

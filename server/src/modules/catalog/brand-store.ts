@@ -10,7 +10,7 @@ type Tx = Prisma.TransactionClient;
  */
 export const MAX_BRANDS = 500;
 
-export interface LockedBrand {
+export interface BrandRecord {
   id: string;
   name: string;
   slug: string;
@@ -37,7 +37,11 @@ export async function assertBrandCapacity(tx: Tx): Promise<void> {
   }
 }
 
-export async function findBrandForUpdate(tx: Tx, id: string): Promise<LockedBrand> {
+/**
+ * Plain read, no row lock. Call it only while holding lockBrands: that lock serializes every brand
+ * write, so the version check and the write that follows see the same row.
+ */
+export async function findBrand(tx: Tx, id: string): Promise<BrandRecord> {
   const row = await tx.brand.findUnique({
     where: { id },
     select: { id: true, name: true, slug: true, description: true, isVisible: true, archivedAt: true, version: true },
@@ -46,7 +50,7 @@ export async function findBrandForUpdate(tx: Tx, id: string): Promise<LockedBran
   return row;
 }
 
-export function assertBrandVersion(brand: LockedBrand, expectedVersion: number): void {
+export function assertBrandVersion(brand: BrandRecord, expectedVersion: number): void {
   if (brand.version !== expectedVersion) {
     throw new AppError("VERSION_CONFLICT", "This brand was changed by someone else. Reload and try again.", {
       currentVersion: brand.version,

@@ -12,7 +12,7 @@ import {
   assertSlugAvailable,
   assertValidParent,
   assertVersion,
-  findCategoryForUpdate,
+  findCategory,
   freeSlugFor,
   lockCategoryTree,
   nextSortOrder,
@@ -114,7 +114,7 @@ export async function updateCategory(
   await withCategoryConstraints(() =>
     db.$transaction(async (tx) => {
       await lockCategoryTree(tx);
-      const current = await findCategoryForUpdate(tx, id);
+      const current = await findCategory(tx, id);
       assertVersion(current, patch.expectedVersion);
       if (current.archivedAt) throw new AppError("STATE_CONFLICT", "Restore this category before editing it.");
 
@@ -197,7 +197,7 @@ export async function archiveCategory(
 ): Promise<CategoryView> {
   await db.$transaction(async (tx) => {
     await lockCategoryTree(tx);
-    const current = await findCategoryForUpdate(tx, id);
+    const current = await findCategory(tx, id);
     assertVersion(current, expectedVersion);
     if (current.archivedAt) throw new AppError("STATE_CONFLICT", "This category is already archived.");
 
@@ -220,11 +220,11 @@ export async function restoreCategory(
 ): Promise<CategoryView> {
   await db.$transaction(async (tx) => {
     await lockCategoryTree(tx);
-    const current = await findCategoryForUpdate(tx, id);
+    const current = await findCategory(tx, id);
     assertVersion(current, expectedVersion);
     if (!current.archivedAt) throw new AppError("STATE_CONFLICT", "This category is not archived.");
     if (current.parentId) {
-      const parent = await findCategoryForUpdate(tx, current.parentId);
+      const parent = await findCategory(tx, current.parentId);
       if (parent.archivedAt) throw new AppError("STATE_CONFLICT", "Restore its parent category first.");
     }
 
@@ -252,7 +252,7 @@ export async function deleteCategory(
   await withCategoryConstraints(() =>
     db.$transaction(async (tx) => {
       await lockCategoryTree(tx);
-      const current = await findCategoryForUpdate(tx, id);
+      const current = await findCategory(tx, id);
       assertVersion(current, expectedVersion);
       const children = await tx.category.count({ where: { parentId: id } });
       if (children > 0) {

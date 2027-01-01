@@ -11,7 +11,7 @@ import {
   assertBrandCapacity,
   assertBrandSlugAvailable,
   assertBrandVersion,
-  findBrandForUpdate,
+  findBrand,
   freeBrandSlug,
   lockBrands,
   nextBrandSortOrder,
@@ -97,7 +97,7 @@ export async function updateBrand(
   await withBrandConstraints(() =>
     db.$transaction(async (tx) => {
       await lockBrands(tx);
-      const current = await findBrandForUpdate(tx, id);
+      const current = await findBrand(tx, id);
       assertBrandVersion(current, patch.expectedVersion);
       if (current.archivedAt) throw new AppError("STATE_CONFLICT", "Restore this brand before editing it.");
       if (patch.slug !== undefined && patch.slug !== current.slug) await assertBrandSlugAvailable(tx, patch.slug, id);
@@ -146,7 +146,7 @@ export async function archiveBrand(
 ): Promise<BrandView> {
   await db.$transaction(async (tx) => {
     await lockBrands(tx);
-    const current = await findBrandForUpdate(tx, id);
+    const current = await findBrand(tx, id);
     assertBrandVersion(current, expectedVersion);
     if (current.archivedAt) throw new AppError("STATE_CONFLICT", "This brand is already archived.");
     // Products (1.5) will require moving active products to another brand first (ADR-017 §2.3).
@@ -165,7 +165,7 @@ export async function restoreBrand(
 ): Promise<BrandView> {
   await db.$transaction(async (tx) => {
     await lockBrands(tx);
-    const current = await findBrandForUpdate(tx, id);
+    const current = await findBrand(tx, id);
     assertBrandVersion(current, expectedVersion);
     if (!current.archivedAt) throw new AppError("STATE_CONFLICT", "This brand is not archived.");
     await tx.brand.update({
@@ -184,7 +184,7 @@ export async function restoreBrand(
 export async function deleteBrand(db: Database, actor: AuthContext, id: string, expectedVersion: number, context: RequestContext): Promise<void> {
   await db.$transaction(async (tx) => {
     await lockBrands(tx);
-    const current = await findBrandForUpdate(tx, id);
+    const current = await findBrand(tx, id);
     assertBrandVersion(current, expectedVersion);
     await tx.brand.delete({ where: { id } });
     await audit(tx, actor, context, "brand.delete", id, { name: current.name, slug: current.slug });
